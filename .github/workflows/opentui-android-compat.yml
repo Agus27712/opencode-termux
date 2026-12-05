@@ -35,7 +35,7 @@ jobs:
       - name: Checkout harness
         uses: actions/checkout@v4
 
-      - name: Install Bun 1.4.5 and Zig 0.17.1
+      - name: Install Bun 1.4.5
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ inputs.bun_version || '1.4.5' }}
@@ -92,7 +92,6 @@ jobs:
           BUN_PATH="$(find bun-extracted -type f -name bun -print -quit)"
           test -n "$BUN_PATH"
           install -m 0755 "$BUN_PATH" android-output/bun
-          ./android-output/bun --version || true
 
       - name: Runtime test on Android ARM64 emulator (Bionic)
         uses: reactivecircus/android-emulator-runner@v2
@@ -117,15 +116,14 @@ jobs:
             adb shell "cat > /data/local/tmp/opentui-android-test/runtime-test.js <<'EOF'
             const path = '/data/local/tmp/opentui-android-test/libopentui.so'
             const lib = Bun.dlopen(path, {})
-            const result = {
+            console.log(JSON.stringify({
               bun: Bun.version,
               platform: process.platform,
               arch: process.arch,
               androidAbi: 'arm64-v8a',
               nativeLibrary: path,
               dlopen: 'PASS'
-            }
-            console.log(JSON.stringify(result, null, 2))
+            }, null, 2))
             lib.close()
             EOF
             /data/local/tmp/opentui-android-test/bun /data/local/tmp/opentui-android-test/runtime-test.js"
@@ -138,10 +136,10 @@ jobs:
           {
             echo "## OpenTUI Android ARM64 compatibility spike"
             echo
-            echo "- Upstream commit: `$OPENTUI_COMMIT`"
-            echo "- Bun: `$BUN_VERSION`"
-            echo "- Zig: `$(zig version 2>/dev/null || echo unavailable)`"
-            echo "- Target: `aarch64-linux-android / Bionic`"
+            echo "- Upstream commit: $OPENTUI_COMMIT"
+            echo "- Bun: $BUN_VERSION"
+            echo "- Zig: $(zig version 2>/dev/null || echo unavailable)"
+            echo "- Target: aarch64-linux-android / Bionic"
             echo "- Runtime: Android ARM64 emulator, API 35"
             echo
             echo "Compile and runtime outcomes are recorded in the job steps and uploaded artifacts."

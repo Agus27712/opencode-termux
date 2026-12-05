@@ -109,8 +109,30 @@ jobs:
           for old, new in pairs:
               if old not in s: raise SystemExit("TranslateC insertion anchor missing: " + old)
               s = s.replace(old, new, 1)
+          # Android reports as Linux to Zig, but Bionic does not provide a
+          # separate libpthread. Add the API-level NDK linker directory and
+          # link only the Bionic libraries that actually exist.
+          old = """        .linux => {
+            module.linkSystemLibrary("dl", .{});
+            module.linkSystemLibrary("pthread", .{});
+            module.linkSystemLibrary("m", .{});
+        },"""
+          new = """        .linux => {
+            if (target.result.abi == .android) {
+                const sysroot = b.graph.environ_map.get("ANDROID_NDK_SYSROOT") orelse @panic("ANDROID_NDK_SYSROOT is required");
+                module.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "lib", "aarch64-linux-android", "35" }) });
+                module.linkSystemLibrary("dl", .{});
+                module.linkSystemLibrary("m", .{});
+            } else {
+                module.linkSystemLibrary("dl", .{});
+                module.linkSystemLibrary("pthread", .{});
+                module.linkSystemLibrary("m", .{});
+            }
+        },"""
+          if old not in s: raise SystemExit("addNativeAudioDependencies Linux library block missing")
+          s = s.replace(old, new, 1)
           p.write_text(s)
-          print("Injected Android NDK system include paths into all 3 TranslateC steps.")
+          print("Injected Android NDK headers and Bionic library search paths; omitted nonexistent libpthread.")
           PY
       - name: Prepare vendored Zig dependencies
         working-directory: opentui-upstream/packages/native

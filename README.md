@@ -15,21 +15,26 @@ Native Android/Termux packaging and build experiments for the OpenCode CLI.
 ## Upstream
 
 - OpenCode: https://github.com/anomalyco/opencode
-- Android/Termux reference implementation: https://github.com/guysoft/opencode-termux
+- Termux reference: https://github.com/guysoft/opencode-termux
+- Pure-Bionic implementation prior art: https://github.com/Astreele/opencode-android (archived)
 
-The reference implementation demonstrates that Android support involves more than downloading the official Linux ARM64 binary: the runtime, native libraries, terminal UI, and Android seccomp behavior must be handled explicitly. We will audit and reuse proven approaches where their licenses and compatibility permit, rather than rebuilding the entire toolchain without evidence.
+See [Technical Audit](docs/technical-audit.md) for the comparison and [Implementation Plan](docs/implementation-plan.md) for the proposed build stages.
 
 ## Current status
 
-**Initial setup and research phase.** No Android binary is published yet. Build support and device compatibility are not claimed until verified by CI and real-device tests.
+**Research and preflight stage.** The upstream audit is committed. A manual GitHub Actions workflow, `.github/workflows/android-preflight.yml`, resolves dependency versions from a pinned OpenCode tag and verifies the matching official Bun Android/aarch64 asset and checksum.
+
+No Android binary is published yet. The preflight workflow is not a build workflow, and device compatibility is not claimed until a native Termux smoke test passes.
+
+To run it: GitHub → Actions → Android ARM64 preflight → Run workflow. The default upstream tag is `v2.4.2`.
 
 ## Planned milestones
 
-1. Audit upstream OpenCode and the existing Termux port.
-2. Select a maintainable runtime/build strategy and pin source revisions.
-3. Implement the smallest required Android-specific patches and packaging scripts.
-4. Add GitHub Actions for reproducible ARM64 builds and artifact checks.
-5. Test on real Termux devices and publish versioned releases with checksums.
+1. Complete upstream version and Android asset preflight.
+2. Rebase the minimal Android CLI, watcher, OpenTUI, and PTY patches against the pinned upstream commit.
+3. Build native dependencies and the CLI in GitHub Actions.
+4. Validate ELF dependencies, package layout, and checksums.
+5. Test on a real Termux ARM64 device before publishing a release.
 
 ## Requirements (target)
 

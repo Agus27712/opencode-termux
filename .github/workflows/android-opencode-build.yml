@@ -1,0 +1,132 @@
+name: OpenCode Android ARM64 experimental build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-opencode-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opencode-android-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout packaging repository
+        uses: actions/checkout@v4
+
+      - name: Install host Bun matching upstream
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install build utilities
+        run: sudo apt-get update && sudo apt-get install -y unzip zip file binutils jq
+
+      - name: Checkout pinned OpenCode source
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v2.4.2 https://github.com/anomalyco/opencode.git upstream
+          echo "OPENCODE_COMMIT=$(git -C upstream rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Download official Android ARM64 Bun runtime
+        run: |
+          set -euo pipefail
+          VERSION=1.4.4
+          BASE="https://github.com/oven-sh/bun/releases/download/bun-v${VERSION}"
+          curl -fsSL "$BASE/SHASUMS256.txt" -o bun-SHASUMS256.txt
+          EXPECTED="$(awk '$2 == "bun-linux-aarch64-android.zip" {print $1}' bun-SHASUMS256.txt)"
+          test -n "$EXPECTED"
+          curl -fL "$BASE/bun-linux-aarch64-android.zip" -o bun-android.zip
+          echo "$EXPECTED  bun-android.zip" | sha256sum -c -
+          mkdir -p android-runtime
+          unzip -q bun-android.zip -d android-runtime
+          BUN_PATH="$(find android-runtime -type f -name bun -print -quit)"
+          test -n "$BUN_PATH"
+          install -m 0755 "$BUN_PATH" "$GITHUB_WORKSPACE/bun-android"
+          file "$GITHUB_WORKSPACE/bun-android"
+          echo "ANDROID_BUN=$GITHUB_WORKSPACE/bun-android" >> "$GITHUB_ENV"
+
+      - name: Install OpenCode workspace dependencies
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --os="*" --cpu="*" --libc="*"
+
+      - name: Adapt upstream compile wrapper to Android Bun executable
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("packages/cli/script/build.ts")
+          s = p.read_text()
+          anchor = 'async function compileExecutable(item: (typeof allTargets)[number]) {'
+          if anchor not in s:
+              raise SystemExit("compileExecutable anchor not found; upstream source drift")
+          injected = anchor + '''
+            if (process.env.ANDROID_BUN_EXECUTABLE && item.os === "linux" && item.arch === "arm64") {
+              return process.env.ANDROID_BUN_EXECUTABLE
+            }
+          '''
+          if "ANDROID_BUN_EXECUTABLE" not in s:
+              s = s.replace(anchor, injected, 1)
+          p.write_text(s)
+          PY
+
+      - name: Compile OpenCode CLI using Android ARM64 Bun base
+        working-directory: upstream
+        env:
+          ANDROID_BUN_EXECUTABLE: ${{ env.ANDROID_BUN }}
+          OPENCODE_TARGET: linux-arm64
+          OPENCODE_RELEASE: stable
+        run: |
+          set -euo pipefail
+          bun run --cwd packages/cli script/build.ts --skip-web-ui --outdir="$GITHUB_WORKSPACE/opencode-dist"
+          BIN="$GITHUB_WORKSPACE/opencode-dist/cli-linux-arm64/bin/opencode"
+          test -s "$BIN"
+          chmod 0755 "$BIN"
+          file "$BIN" | tee "$GITHUB_WORKSPACE/binary-file.txt"
+          readelf -h "$BIN" | tee "$GITHUB_WORKSPACE/binary-elf.txt"
+          grep -q "AArch64" "$GITHUB_WORKSPACE/binary-elf.txt"
+
+      - name: Package experimental Termux executable
+        run: |
+          set -euo pipefail
+          mkdir -p package/bin package/lib
+          cp opencode-dist/cli-linux-arm64/bin/opencode package/bin/opencode2
+          cp bun-android package/lib/bun-android-base
+          cat > package/README.txt <<'EOF'
+          OpenCode v2.4.2 — experimental Android ARM64 build
+          Target: Android ARM64 / Termux (Bionic)
+          Runtime base: official Bun Android ARM64 1.4.4
+          Command: ./bin/opencode2
+
+          This is an experimental compile artifact, not yet device-validated.
+          OpenTUI, watcher, PTY, and other native dependencies may still require
+          Android/Bionic-specific work. Do not replace an existing opencode install.
+          EOF
+          cd package
+          zip -qr ../opencode2-v2.4.2-android-aarch64-experimental.zip .
+          cd ..
+          sha256sum opencode2-v2.4.2-android-aarch64-experimental.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload experimental binary package
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode2-v2.4.2-android-aarch64-experimental
+          path: |
+            opencode2-v2.4.2-android-aarch64-experimental.zip
+            SHA256SUMS
+            binary-file.txt
+            binary-elf.txt
+          if-no-files-found: error
+          retention-days: 14

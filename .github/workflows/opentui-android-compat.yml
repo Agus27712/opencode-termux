@@ -3,6 +3,7 @@ name: OpenTUI Android ARM64 compile and runtime spike
 on:
   push:
     branches:
+      - main
       - opentui-android-spike
     paths:
       - ".github/workflows/opentui-android-compat.yml"

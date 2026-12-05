@@ -1,0 +1,160 @@
+name: OpenTUI Android ARM64 compile and runtime spike
+
+on:
+  push:
+    branches:
+      - opentui-android-spike
+    paths:
+      - ".github/workflows/opentui-android-compat.yml"
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "OpenTUI upstream ref"
+        required: true
+        default: "7a04471bebac0fb6be29cad2243a88d6d28690e3"
+      bun_version:
+        description: "Bun Android runtime version"
+        required: true
+        default: "1.4.5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opentui-android-compat
+  cancel-in-progress: false
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      UPSTREAM_REF: ${{ inputs.upstream_ref || '7a04471bebac0fb6be29cad2243a88d6d28690e3' }}
+      BUN_VERSION: ${{ inputs.bun_version || '1.4.5' }}
+    steps:
+      - name: Checkout harness
+        uses: actions/checkout@v4
+
+      - name: Install Bun 1.4.5 and Zig 0.17.1
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ inputs.bun_version || '1.4.5' }}
+
+      - name: Install Zig 0.17.1
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      - name: Clone pinned OpenTUI upstream
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/anomalyco/opentui.git opentui-upstream
+          git -C opentui-upstream fetch --depth 1 origin "$UPSTREAM_REF"
+          git -C opentui-upstream checkout --detach FETCH_HEAD
+          echo "OPENTUI_COMMIT=$(git -C opentui-upstream rev-parse HEAD)" >> "$GITHUB_ENV"
+          test "$(zig version)" = "0.17.1"
+          test "$(bun --version)" = "$BUN_VERSION"
+
+      - name: Prepare vendored Zig dependencies
+        working-directory: opentui-upstream/packages/native
+        run: |
+          set -euo pipefail
+          sh scripts/prepare-zig-deps.sh
+          test -d zig-deps/yoga
+          test -d zig-deps/uucode-opentui
+
+      - name: Cross-compile OpenTUI native library for Android Bionic ARM64
+        working-directory: opentui-upstream/packages/native
+        run: |
+          set -euo pipefail
+          zig build -Dlibrary-target=aarch64-linux-android -Dvideo=false -Doptimize=ReleaseFast --summary all
+          LIB="lib/aarch64-linux-android/libopentui.so"
+          test -s "$LIB"
+          readelf -h "$LIB" | tee "$GITHUB_WORKSPACE/android-elf-header.txt"
+          readelf -d "$LIB" | tee "$GITHUB_WORKSPACE/android-dynamic-section.txt"
+          grep -q "AArch64" "$GITHUB_WORKSPACE/android-elf-header.txt"
+          file "$LIB"
+          mkdir -p "$GITHUB_WORKSPACE/android-output"
+          cp "$LIB" "$GITHUB_WORKSPACE/android-output/libopentui.so"
+          cp include/opentui.h "$GITHUB_WORKSPACE/android-output/opentui.h"
+
+      - name: Download official Bun Android ARM64 1.4.5
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION"
+          curl -fsSL "$BASE/SHASUMS256.txt" -o SHASUMS256.txt
+          EXPECTED="$(awk '$2 == "bun-linux-aarch64-android.zip" {print $1}' SHASUMS256.txt)"
+          test -n "$EXPECTED"
+          curl -fL "$BASE/bun-linux-aarch64-android.zip" -o bun-android.zip
+          echo "$EXPECTED  bun-android.zip" | sha256sum -c -
+          mkdir -p bun-extracted
+          unzip -q bun-android.zip -d bun-extracted
+          BUN_PATH="$(find bun-extracted -type f -name bun -print -quit)"
+          test -n "$BUN_PATH"
+          install -m 0755 "$BUN_PATH" android-output/bun
+          ./android-output/bun --version || true
+
+      - name: Runtime test on Android ARM64 emulator (Bionic)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: arm64-v8a
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            set -euo pipefail
+            ABI="$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            echo "ANDROID_ABI=$ABI"
+            test "$ABI" = "arm64-v8a"
+            adb shell mkdir -p /data/local/tmp/opentui-android-test
+            adb push "$GITHUB_WORKSPACE/android-output/libopentui.so" /data/local/tmp/opentui-android-test/libopentui.so
+            adb push "$GITHUB_WORKSPACE/android-output/bun" /data/local/tmp/opentui-android-test/bun
+            adb shell chmod 755 /data/local/tmp/opentui-android-test/bun
+            adb shell chmod 644 /data/local/tmp/opentui-android-test/libopentui.so
+            adb shell "/data/local/tmp/opentui-android-test/bun --version"
+            adb shell "cat > /data/local/tmp/opentui-android-test/runtime-test.js <<'EOF'
+            const path = '/data/local/tmp/opentui-android-test/libopentui.so'
+            const lib = Bun.dlopen(path, {})
+            const result = {
+              bun: Bun.version,
+              platform: process.platform,
+              arch: process.arch,
+              androidAbi: 'arm64-v8a',
+              nativeLibrary: path,
+              dlopen: 'PASS'
+            }
+            console.log(JSON.stringify(result, null, 2))
+            lib.close()
+            EOF
+            /data/local/tmp/opentui-android-test/bun /data/local/tmp/opentui-android-test/runtime-test.js"
+            adb shell "test -s /data/local/tmp/opentui-android-test/libopentui.so"
+            echo "Android Bionic dlopen runtime test passed."
+
+      - name: Write test summary
+        if: always()
+        run: |
+          {
+            echo "## OpenTUI Android ARM64 compatibility spike"
+            echo
+            echo "- Upstream commit: `$OPENTUI_COMMIT`"
+            echo "- Bun: `$BUN_VERSION`"
+            echo "- Zig: `$(zig version 2>/dev/null || echo unavailable)`"
+            echo "- Target: `aarch64-linux-android / Bionic`"
+            echo "- Runtime: Android ARM64 emulator, API 35"
+            echo
+            echo "Compile and runtime outcomes are recorded in the job steps and uploaded artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Android compile and runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opentui-android-arm64-bun-${{ inputs.bun_version || '1.4.5' }}
+          path: |
+            android-output/
+            android-elf-header.txt
+            android-dynamic-section.txt
+          if-no-files-found: warn
+          retention-days: 14

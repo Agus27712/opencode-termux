@@ -39,37 +39,36 @@ try {
 
   child = Bun.spawn([shell, "-i"], {
     terminal,
-    env: {
-      ...process.env,
-      TERM: "xterm-256color",
-      PS1: "",
-    },
+    env: { ...process.env, TERM: "xterm-256color", PS1: "" },
   })
 
-  terminal.write("printf '\\nPTY_READY:%s\\n' \"$(if test -t 0 && test -t 1; then printf TTY; else printf NOTTY; fi)\"\n")
-  await waitFor("PTY_READY:")
+  // Disable terminal echo so command text cannot be mistaken for command output.
+  terminal.write("stty -echo\n")
+  await Bun.sleep(150)
+  terminal.write("if test -t 0 && test -t 1; then printf 'OCPTY_READY=TTY\\n'; else printf 'OCPTY_READY=NOTTY\\n'; fi\n")
+  await waitFor("OCPTY_READY=")
   report.checks.pty_create_and_tty = {
-    ok: output.includes("PTY_READY:TTY"),
+    ok: output.includes("OCPTY_READY=TTY"),
     shell,
-    marker: output.match(/PTY_READY:[^\\r\\n]*/)?.[0] ?? null,
+    marker: output.match(/OCPTY_READY=(?:TTY|NOTTY)/)?.[0] ?? null,
   }
 
   terminal.resize(100, 40)
-  terminal.write("read -r OPENCODE_PTY_INPUT; printf '\\nPTY_INPUT:%s\\n' \"$OPENCODE_PTY_INPUT\"; printf 'PTY_SIZE:'; stty size; exit\n")
+  terminal.write("read -r OPENCODE_PTY_INPUT; printf 'OCPTY_INPUT=%s\\n' \"$OPENCODE_PTY_INPUT\"; printf 'OCPTY_SIZE_BEGIN\\n'; stty size; printf 'OCPTY_SIZE_END\\n'; exit\n")
   await Bun.sleep(100)
   terminal.write("termux-pty-input-ok\n")
-  await waitFor("PTY_INPUT:termux-pty-input-ok")
-  await waitFor("PTY_SIZE:")
+  await waitFor("OCPTY_SIZE_END")
 
-  const sizeMatch = output.match(/PTY_SIZE:(\\d+)\\s+(\\d+)/)
+  const sizeBlock = output.match(/OCPTY_SIZE_BEGIN\r?\n\s*(\d+)\s+(\d+)\s*\r?\n?OCPTY_SIZE_END/)
   report.checks.interactive_shell_input = {
-    ok: output.includes("PTY_INPUT:termux-pty-input-ok"),
-    marker: output.match(/PTY_INPUT:[^\\r\\n]*/)?.[0] ?? null,
+    ok: output.includes("OCPTY_INPUT=termux-pty-input-ok"),
+    marker: output.match(/OCPTY_INPUT=termux-pty-input-ok/)?.[0] ?? null,
   }
   report.checks.terminal_resize = {
-    ok: Boolean(sizeMatch && sizeMatch[1] === "40" && sizeMatch[2] === "100"),
-    reportedRows: sizeMatch ? Number(sizeMatch[1]) : null,
-    reportedColumns: sizeMatch ? Number(sizeMatch[2]) : null,
+    ok: Boolean(sizeBlock && sizeBlock[1] === "40" && sizeBlock[2] === "100"),
+    reportedRows: sizeBlock ? Number(sizeBlock[1]) : null,
+    reportedColumns: sizeBlock ? Number(sizeBlock[2]) : null,
+    rawSizeOutput: sizeBlock?.[0] ?? null,
   }
 
   const exitCode = await Promise.race([

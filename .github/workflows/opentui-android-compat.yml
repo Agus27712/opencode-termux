@@ -1,6 +1,6 @@
 name: OpenTUI Android ARM64 compile and runtime spike
 
-on:
+'on':
   push:
     branches:
       - main

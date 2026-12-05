@@ -91,9 +91,9 @@ jobs:
           {
             echo ""
             echo "### Bun Android asset"
-            echo "- Asset: `bun-linux-aarch64-android.zip`"
-            echo "- Bun tag: `$TAG`"
-            echo "- SHA-256: `$CHECKSUM`"
+            echo '- Asset: `bun-linux-aarch64-android.zip`'
+            echo "- Bun tag: $TAG"
+            echo "- SHA-256: $CHECKSUM"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload preflight manifest

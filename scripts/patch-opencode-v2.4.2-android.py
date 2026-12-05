@@ -1,4 +1,3 @@
-python
 #!/usr/bin/env python3
 """Apply Android/Bionic Termux patches to OpenCode v2.4.2 and installed @opentui/core."""
 

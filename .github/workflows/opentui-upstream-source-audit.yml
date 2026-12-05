@@ -5,7 +5,7 @@ on:
     inputs:
       upstream_ref:
         description: "OpenTUI branch, tag, or commit to inspect"
-        required: true
+        required: false
         default: "main"
 
 permissions:

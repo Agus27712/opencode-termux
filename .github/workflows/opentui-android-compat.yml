@@ -63,9 +63,9 @@ jobs:
           include_dir=$SYSROOT/usr/include
           sys_include_dir=$SYSROOT/usr/include/aarch64-linux-android
           crt_dir=$SYSROOT/usr/lib/aarch64-linux-android/35
+          cc_dir=$SYSROOT/usr/lib/aarch64-linux-android/35
           msvc_lib_dir=
           kernel32_lib_dir=
-          gcc_dir=
           darwin_sdk_dir=
           EOF
           cat "$GITHUB_WORKSPACE/android-libc.txt"

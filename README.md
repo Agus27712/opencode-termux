@@ -24,7 +24,7 @@ See [Technical Audit](docs/technical-audit.md), [Implementation Plan](docs/imple
 
 **Stage 0 preflight passed; Stage 1 runtime validation is next.** The preflight pinned OpenCode v2.4.2, resolved its dependency versions, and verified the official Bun Android/aarch64 asset checksum. Source inspection identified the Android CLI target, Bionic OpenTUI, watcher, and PTY work still required.
 
-A separate workflow packages the verified official Bun Android runtime with a small device-side probe. It tests runtime identity, filesystem operations, symlink support, subprocess spawning, and Node-compatible filesystem watching on a real Android/Termux device.
+A separate workflow packages the verified official Bun Android runtime with device-side probes. The baseline probe tests runtime identity, filesystem operations, symlink support, subprocess spawning, and filesystem watching. The PTY probe tests Bun.Terminal creation, interactive shell input/output, terminal resize, and shell exit on a real Android/Termux device.
 
 No OpenCode Android binary is published yet. Passing the preflight or runtime probe does not by itself prove the OpenCode CLI works on Termux.
 
@@ -34,7 +34,7 @@ No OpenCode Android binary is published yet. Passing the preflight or runtime pr
 ## Next steps
 
 1. Run **Android runtime probe package** from GitHub Actions and download its artifact.
-2. Execute the probe inside Termux on an ARM64 Android device; share `runtime-probe-result.json`.
+2. Execute both probes inside Termux on an ARM64 Android device; share `runtime-probe-result.json` and `pty-probe-result.json`.
 3. Use the measured runtime behavior to implement the minimal Android target and native dependency patches.
 4. Build and smoke-test OpenTUI, watcher, PTY, then the full CLI.
 

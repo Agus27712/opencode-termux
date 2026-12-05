@@ -80,7 +80,7 @@ jobs:
       - name: Graft OpenCode graph onto Android Bun and replace OpenTUI
         run: |
           set -euo pipefail
-          python3 graft.py \
+          python3 scripts/graft.py \
             --base bun-android-base \
             --opencode-tar opencode-linux-arm64.tar.gz \
             --opentui libopentui.so \

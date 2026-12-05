@@ -5,7 +5,7 @@ on:
     inputs:
       upstream_ref:
         description: "OpenTUI upstream ref"
-        required: true
+        required: false
         default: "7a04471bebac0fb6be29cad2243a88d6d28690e3"
       bun_version:
         description: "Bun Android runtime version"

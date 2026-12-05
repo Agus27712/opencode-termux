@@ -1,0 +1,159 @@
+name: OpenTUI upstream source audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "OpenTUI branch, tag, or commit to inspect"
+        required: true
+        default: "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opentui-source-audit-${{ inputs.upstream_ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout audit harness
+        uses: actions/checkout@v4
+
+      - name: Clone OpenTUI upstream source
+        env:
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/anomalyco/opentui.git opentui-upstream
+          git -C opentui-upstream fetch --depth 1 origin "$UPSTREAM_REF"
+          git -C opentui-upstream checkout --detach FETCH_HEAD
+          echo "OPENTUI_COMMIT=$(git -C opentui-upstream rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "OPENTUI_REF=$UPSTREAM_REF" >> "$GITHUB_ENV"
+
+      - name: Inspect source layout and native build integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$PWD/opentui-upstream"
+          mkdir -p audit-output
+          LOG="$PWD/audit-output/opentui-source-audit.log"
+          REPORT="$PWD/audit-output/opentui-source-audit.md"
+          JSON="$PWD/audit-output/opentui-source-audit.json"
+
+          {
+            echo "=== OPENTUI SOURCE AUDIT ==="
+            echo "timestamp_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "repository=https://github.com/anomalyco/opentui"
+            echo "requested_ref=$OPENTUI_REF"
+            echo "commit=$OPENTUI_COMMIT"
+            echo
+            echo "=== ROOT PACKAGE METADATA ==="
+            jq '{name, version, packageManager, engines, workspaces}' "$ROOT/package.json" || true
+            echo
+            echo "=== ZIG / NATIVE BUILD FILES ==="
+            find "$ROOT" -type f \( -name 'build.zig' -o -name 'build.zig.zon' -o -name '*.zig' \) \
+              -not -path '*/node_modules/*' -not -path '*/.git/*' | sort
+            echo
+            echo "=== CORE PACKAGE MANIFEST ==="
+            if [ -f "$ROOT/packages/core/package.json" ]; then
+              jq '{name, version, scripts, dependencies, optionalDependencies}' "$ROOT/packages/core/package.json"
+            else
+              echo "MISSING: packages/core/package.json"
+            fi
+            echo
+            echo "=== NATIVE PACKAGE MANIFESTS ==="
+            find "$ROOT/packages" -mindepth 2 -maxdepth 4 -name package.json -print 2>/dev/null | sort | while read -r file; do
+              if grep -qiE 'native|opentui' "$file"; then
+                echo "--- $file"
+                jq '{name, version, scripts, dependencies, optionalDependencies}' "$file" || cat "$file"
+              fi
+            done
+            echo
+            echo "=== BUILD / PLATFORM / LIBRARY RESOLUTION REFERENCES ==="
+            grep -RniE 'libopentui|opentui\.so|zig build|build-lib|aarch64|android|linux-arm64|darwin-arm64|win32-x64|targetLib|dlopen|FFI' \
+              "$ROOT/packages" --include='*.ts' --include='*.js' --include='*.zig' --include='*.json' 2>/dev/null | head -500 || true
+            echo
+            echo "=== SOURCE FILE INVENTORY (PACKAGES) ==="
+            find "$ROOT/packages" -type f \( -name '*.zig' -o -name 'build.zig' -o -name 'build.zig.zon' -o -name 'package.json' \) \
+              -not -path '*/node_modules/*' | sort | head -1000
+          } 2>&1 | tee "$LOG"
+
+          python3 - "$ROOT" "$JSON" "$REPORT" <<'PY'
+          import json, os, pathlib, subprocess, sys
+          root = pathlib.Path(sys.argv[1])
+          json_path = pathlib.Path(sys.argv[2])
+          md_path = pathlib.Path(sys.argv[3])
+          def run(*args):
+              return subprocess.check_output(args, cwd=root, text=True).strip()
+          def rels(pattern):
+              return sorted(str(p.relative_to(root)) for p in root.rglob(pattern)
+                            if ".git" not in p.parts and "node_modules" not in p.parts)
+          def read_json(path):
+              try:
+                  return json.loads((root / path).read_text())
+              except Exception as e:
+                  return {"_read_error": str(e)}
+          zig_files = sorted(set(rels("*.zig") + rels("build.zig") + rels("build.zig.zon")))
+          manifests = [str(p.relative_to(root)) for p in (root / "packages").rglob("package.json")
+                       if "node_modules" not in p.parts]
+          core = read_json("packages/core/package.json")
+          root_pkg = read_json("package.json")
+          commit = run("git", "rev-parse", "HEAD")
+          data = {
+              "schema_version": 1,
+              "generated_at_utc": os.environ.get("GITHUB_RUN_STARTED_AT"),
+              "repository": "https://github.com/anomalyco/opentui",
+              "requested_ref": os.environ.get("OPENTUI_REF"),
+              "commit": commit,
+              "root_package": {k: root_pkg.get(k) for k in ("name", "version", "packageManager", "engines", "workspaces")},
+              "core_package": {k: core.get(k) for k in ("name", "version", "scripts", "dependencies", "optionalDependencies")},
+              "zig_source_files": zig_files,
+              "package_manifests": sorted(manifests),
+              "checks": {
+                  "zig_sources_present": bool(zig_files),
+                  "core_package_manifest_present": (root / "packages/core/package.json").is_file(),
+                  "native_build_source_present": any(p.endswith(("build.zig", "build.zig.zon")) for p in zig_files)
+              },
+              "scope_note": "Source inventory only. This audit does not compile OpenTUI or prove Android runtime compatibility."
+          }
+          json_path.write_text(json.dumps(data, indent=2) + "\n")
+          lines = [
+              "# OpenTUI upstream source audit", "",
+              f"- Repository: {data['repository']}",
+              f"- Requested ref: {data['requested_ref']}",
+              f"- Commit: `{commit}`",
+              f"- OpenTUI core version: `{core.get('version', 'unknown')}`", "",
+              "## Findings", "",
+              f"- Zig source files found: **{len(zig_files)}**",
+              f"- Package manifests found: **{len(manifests)}**",
+              f"- `packages/core/package.json`: **{'present' if data['checks']['core_package_manifest_present'] else 'missing'}**",
+              f"- Zig build configuration found: **{'yes' if data['checks']['native_build_source_present'] else 'no'}**", "",
+              "## Zig/native source inventory", ""
+          ]
+          lines += [f"- `{p}`" for p in zig_files] or ["- No Zig source files found."]
+          lines += ["", "## Interpretation boundary", "", data["scope_note"], "",
+                    "Detailed grep output and package metadata are in `opentui-source-audit.log`."]
+          md_path.write_text("\n".join(lines) + "\n")
+          PY
+
+          {
+            echo "## OpenTUI upstream source audit"
+            echo
+            echo "- Ref: `$OPENTUI_REF`"
+            echo "- Commit: `$OPENTUI_COMMIT`"
+            echo "- Report: `opentui-source-audit.md`"
+            echo "- Structured data: `opentui-source-audit.json`"
+            echo "- Raw log: `opentui-source-audit.log`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload readable audit outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: opentui-upstream-source-audit
+          path: audit-output/
+          if-no-files-found: error
+          retention-days: 14

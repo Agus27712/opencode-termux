@@ -84,7 +84,7 @@ jobs:
       - name: Compile OpenCode CLI using Android ARM64 Bun base
         working-directory: upstream
         env:
-          ANDROID_BUN_EXECUTABLE: ${{ env.ANDROID_BUN }}
+          ANDROID_BUN_EXECUTABLE: ${{ github.workspace }}/bun-android
           OPENCODE_TARGET: linux-arm64
           OPENCODE_RELEASE: stable
         run: |

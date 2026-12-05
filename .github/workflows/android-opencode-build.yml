@@ -110,7 +110,7 @@ jobs:
               name = bytes(blob[name_off:name_off + name_len])
               if b"libopentui" in name:
                   so = bytes(blob[contents_off:contents_off + contents_len])
-                  assert so[:4] == b"\\x7fELF", "embedded OpenTUI is not ELF"
+                  assert so[:4] == b"\x7fELF", "embedded OpenTUI is not ELF"
                   assert len(so) == 5881368, f"unexpected OpenTUI length: {len(so)}"
                   found = True
                   print(f"Embedded {name.decode()}: {len(so)} bytes")

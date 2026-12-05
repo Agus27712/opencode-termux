@@ -69,6 +69,7 @@ jobs:
           darwin_sdk_dir=
           EOF
           cat "$GITHUB_WORKSPACE/android-libc.txt"
+          echo "ANDROID_NDK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
 
       - name: Clone pinned OpenTUI upstream
         run: |
@@ -80,6 +81,37 @@ jobs:
           test "$(zig version)" = "0.17.1"
           test "$(bun --version)" = "$BUN_VERSION"
 
+      - name: Inject Android NDK system headers into upstream TranslateC steps
+        working-directory: opentui-upstream/packages/native
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build.zig")
+          s = p.read_text()
+          helper = """fn addAndroidNdkSystemIncludes(b: *std.Build, translate: *std.Build.Step.TranslateC, target: std.Build.ResolvedTarget) void {
+              if (target.result.abi != .android) return;
+              const sysroot = b.graph.environ_map.get("ANDROID_NDK_SYSROOT") orelse @panic("ANDROID_NDK_SYSROOT is required");
+              translate.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "include" }) });
+              translate.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "include", "aarch64-linux-android" }) });
+          }
+
+          """
+          anchor = "fn addTranslatedCImports("
+          if helper.strip() not in s:
+              if anchor not in s: raise SystemExit("addTranslatedCImports anchor missing")
+              s = s.replace(anchor, helper + anchor, 1)
+          pairs = [
+              ("    });\n    miniaudio_translate.addIncludePath", "    });\n    addAndroidNdkSystemIncludes(b, miniaudio_translate, target);\n    miniaudio_translate.addIncludePath"),
+              ("    });\n    yoga_translate.addIncludePath", "    });\n    addAndroidNdkSystemIncludes(b, yoga_translate, target);\n    yoga_translate.addIncludePath"),
+              ("    });\n    module.addImport(\"context_abi_c\"", "    });\n    addAndroidNdkSystemIncludes(b, header, target);\n    module.addImport(\"context_abi_c\""),
+          ]
+          for old, new in pairs:
+              if old not in s: raise SystemExit("TranslateC insertion anchor missing: " + old)
+              s = s.replace(old, new, 1)
+          p.write_text(s)
+          print("Injected Android NDK system include paths into all 3 TranslateC steps.")
+          PY
       - name: Prepare vendored Zig dependencies
         working-directory: opentui-upstream/packages/native
         run: |

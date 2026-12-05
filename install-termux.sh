@@ -39,4 +39,6 @@ esac
 
 info "Instalasi selesai: $INSTALL_DIR/opencode2"
 info "Menjalankan OpenCode..."
+rm -rf "$TMP_DIR"
+trap - EXIT
 exec "$INSTALL_DIR/opencode2" "$@"

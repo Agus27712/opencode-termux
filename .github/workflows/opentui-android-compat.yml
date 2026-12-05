@@ -137,6 +137,7 @@ jobs:
           )
           if old not in s: raise SystemExit("Linux library block missing")
           s = s.replace(old, new, 1)
+          s = s.replace('windows or target.result.os.tag == .linux', 'windows or (target.result.os.tag == .linux and target.result.abi != .android)', 1)
           p.write_text(s)
           print("Injected Android NDK headers and Bionic library search paths; omitted nonexistent libpthread.")
           PY

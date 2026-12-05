@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-opencode2-source
@@ -185,6 +185,16 @@ jobs:
           cd ..
           sha256sum opencode2-v2.4.2-android-aarch64-source.zip > SHA256SUMS
           cat SHA256SUMS
+
+      - name: Publish opencode2 release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: opencode2-v${{ env.OPENCODE_VERSION }}-android-${{ github.run_number }}
+          name: OpenCode2 v${{ env.OPENCODE_VERSION }} Android ARM64 (build ${{ github.run_number }})
+          make_latest: true
+          files: |
+            opencode2-v2.4.2-android-aarch64-source.zip
+            SHA256SUMS
 
       - name: Upload opencode2 source build artifact
         uses: actions/upload-artifact@v4

@@ -1,12 +1,20 @@
 name: OpenTUI Android ARM64 compile and runtime spike
 
 on:
+  push:
+    branches:
+      - main
+      - opentui-android-spike
+    paths:
+      - ".github/workflows/opentui-android-compat.yml"
+
   workflow_dispatch:
     inputs:
       upstream_ref:
         description: "OpenTUI upstream ref"
         required: true
         default: "7a04471bebac0fb6be29cad2243a88d6d28690e3"
+
       bun_version:
         description: "Bun Android runtime version"
         required: true

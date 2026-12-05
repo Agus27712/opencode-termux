@@ -21,7 +21,7 @@ The reference implementation demonstrates that Android support involves more tha
 
 ## Current status
 
-** 초기 setup / research phase.** No Android binary is published yet. Build support and device compatibility are not claimed until verified by CI and real-device tests.
+**Initial setup and research phase.** No Android binary is published yet. Build support and device compatibility are not claimed until verified by CI and real-device tests.
 
 ## Planned milestones
 

@@ -1,8 +1,8 @@
 name: OpenTUI Android ARM64 compile and runtime spike
 
 
-on:
-  workflow_dispatch:
+'on':
+  push:
     branches:
       - main
       - opentui-android-spike

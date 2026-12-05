@@ -22,29 +22,27 @@ See [Technical Audit](docs/technical-audit.md), [Implementation Plan](docs/imple
 
 ## Current status
 
-**Stage 0 preflight passed; Stage 1 compatibility analysis in progress.** The preflight pinned OpenCode v2.4.2 to commit fc31a485317970bcf6be7b431a9830aaef875731, resolved its dependency versions, and verified the official Bun Android/aarch64 asset checksum.
+**Stage 0 preflight passed; Stage 1 runtime validation is next.** The preflight pinned OpenCode v2.4.2, resolved its dependency versions, and verified the official Bun Android/aarch64 asset checksum. Source inspection identified the Android CLI target, Bionic OpenTUI, watcher, and PTY work still required.
 
-The source-level compatibility review found that upstream currently has no Android CLI target, no Bionic Parcel watcher package, and no Android persistent-PTY resolver. OpenTUI also still requires a Bionic-native build/load path.
+A separate workflow packages the verified official Bun Android runtime with a small device-side probe. It tests runtime identity, filesystem operations, symlink support, subprocess spawning, and Node-compatible filesystem watching on a real Android/Termux device.
 
-No Android binary is published yet. A successful preflight is not a successful build, and device compatibility is not claimed until a native Termux smoke test passes.
+No OpenCode Android binary is published yet. Passing the preflight or runtime probe does not by itself prove the OpenCode CLI works on Termux.
 
-[View the successful preflight run](https://github.com/Agus27712/opencode-termux/actions/runs/47489664041).
+- [Successful preflight run](https://github.com/Agus27712/opencode-termux/actions/runs/47489664041)
+- [Android runtime probe workflow](.github/workflows/android-runtime-probe.yml)
 
-## Planned milestones
+## Next steps
 
-1. ~~Complete upstream version and Android asset preflight.~~
-2. Probe the official Bun Android runtime and rebase the minimal Android CLI target patch.
-3. Build and validate Bionic OpenTUI, watcher, and PTY support.
-4. Build the CLI in GitHub Actions; validate ELF dependencies, package layout, and checksums.
-5. Test on a real Termux ARM64 device before publishing a release.
+1. Run **Android runtime probe package** from GitHub Actions and download its artifact.
+2. Execute the probe inside Termux on an ARM64 Android device; share `runtime-probe-result.json`.
+3. Use the measured runtime behavior to implement the minimal Android target and native dependency patches.
+4. Build and smoke-test OpenTUI, watcher, PTY, then the full CLI.
 
 ## Requirements (target)
 
 - Termux on Android ARM64 (aarch64).
 - No root and no PRoot.
 - Termux/Bionic native runtime.
-
-Exact Android API level and package dependencies will be documented after compatibility testing.
 
 ## License
 

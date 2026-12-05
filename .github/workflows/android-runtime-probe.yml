@@ -44,6 +44,7 @@ jobs:
           test -n "$BUN_PATH"
           install -m 0755 "$BUN_PATH" bundle/bun
           cp scripts/android-runtime-probe.js bundle/runtime-probe.js
+          cp scripts/android-pty-probe.js bundle/pty-probe.js
           cat > bundle/run-probe.sh <<'EOF'
           #!/data/data/com.termux/files/usr/bin/sh
           set -eu
@@ -54,6 +55,15 @@ jobs:
           echo "Report saved to: $(pwd)/runtime-probe-result.json"
           EOF
           chmod 0755 bundle/run-probe.sh
+          cat > bundle/run-pty-probe.sh <<'EOF'
+          #!/data/data/com.termux/files/usr/bin/sh
+          set -eu
+          cd "$(dirname "$0")"
+          ./bun ./pty-probe.js | tee pty-probe-result.json
+          echo ""
+          echo "Report saved to: $(pwd)/pty-probe-result.json"
+          EOF
+          chmod 0755 bundle/run-pty-probe.sh
           cat > bundle/README.txt <<EOF
           OpenCode Termux — Android runtime probe
           Bun version: $BUN_VERSION
@@ -64,12 +74,16 @@ jobs:
             pkg install unzip
             unzip opencode-android-runtime-probe.zip
             cd opencode-android-runtime-probe
-            chmod +x bun run-probe.sh
+            chmod +x bun run-probe.sh run-pty-probe.sh
             ./run-probe.sh
+            ./run-pty-probe.sh
 
           The script reports runtime platform/architecture, filesystem read/write,
           symlink, subprocess spawn, and node:fs.watch behavior.
-          Send runtime-probe-result.json back for analysis.
+          Run the interactive PTY test separately:
+            ./run-pty-probe.sh
+
+          Send runtime-probe-result.json and pty-probe-result.json back for analysis.
           EOF
           printf 'BUN_VERSION=%s\nBUN_ANDROID_SHA256=%s\n' "$BUN_VERSION" "$EXPECTED" > bundle/manifest.txt
           cd bundle

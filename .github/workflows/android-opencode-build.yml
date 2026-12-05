@@ -71,13 +71,11 @@ jobs:
             exit 1
           fi
 
-      - name: Fetch audited module-graph graft script
+      - name: Validate audited module-graph graft script
         run: |
           set -euo pipefail
-          curl -fL --retry 3 \
-            "https://raw.githubusercontent.com/Lucas7X7/opencode-termux-native/e05e62a/scripts/graft.py" \
-            -o graft.py
-          python3 graft.py --help >/dev/null
+          test -s scripts/graft.py
+          python3 scripts/graft.py --help >/dev/null
 
       - name: Graft OpenCode graph onto Android Bun and replace OpenTUI
         run: |
@@ -97,7 +95,7 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import importlib.util
-          spec = importlib.util.spec_from_file_location("graft", "graft.py")
+          spec = importlib.util.spec_from_file_location("graft", "scripts/graft.py")
           mod = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(mod)
           data = bytearray(open("opencode2", "rb").read())

@@ -1,11 +1,11 @@
 name: OpenTUI Android ARM64 compile and runtime spike
 
-
-'on':
+on:
   push:
     branches:
       - main
       - opentui-android-spike
+    # Hapus bagian 'paths' di bawah ini jika ingin workflow jalan di setiap push
     paths:
       - ".github/workflows/opentui-android-compat.yml"
   workflow_dispatch:

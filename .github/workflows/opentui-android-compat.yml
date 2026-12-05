@@ -1,12 +1,11 @@
 name: OpenTUI Android ARM64 compile and runtime spike
+run-name: OpenTUI Android ARM64 compatibility (${{ github.event_name }})
 
 on:
   push:
     branches:
       - main
       - opentui-android-spike
-    paths:
-      - ".github/workflows/opentui-android-compat.yml"
 
   workflow_dispatch:
     inputs:
@@ -29,6 +28,7 @@ concurrency:
 
 jobs:
   android-arm64:
+    name: Compile and runtime test (Android ARM64)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

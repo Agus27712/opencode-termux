@@ -1,8 +1,6 @@
 name: OpenCode Android ARM64 Bionic build
 
 on:
-  # GitHub Actions cannot subscribe to releases in another repository directly.
-  # Poll anomalyco/opencode's stable Releases API once per hour.
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -48,27 +46,19 @@ jobs:
             TAG="$(jq -r '.tag_name' <<< "$RELEASE")"
           fi
           test -n "$TAG" && [ "$TAG" != "null" ]
-          jq -e '.draft == false and .prerelease == false' <<< "$RELEASE" >/dev/null || {
-            echo "Refusing draft or prerelease: $TAG" >&2
-            exit 1
-          }
-
+          jq -e '.draft == false and .prerelease == false' <<< "$RELEASE" >/dev/null || { echo "Refusing draft or prerelease: $TAG" >&2; exit 1; }
           COMMIT="$(git ls-remote --tags https://github.com/anomalyco/opencode.git "refs/tags/${TAG}^{}" | awk '{print $1}')"
-          if [ -z "$COMMIT" ]; then
-            COMMIT="$(git ls-remote --tags https://github.com/anomalyco/opencode.git "refs/tags/${TAG}" | awk '{print $1}')"
-          fi
+          if [ -z "$COMMIT" ]; then COMMIT="$(git ls-remote --tags https://github.com/anomalyco/opencode.git "refs/tags/${TAG}" | awk '{print $1}')"; fi
           test -n "$COMMIT"
           OPENTUI_VERSION="$(curl -fsSL "https://raw.githubusercontent.com/anomalyco/opencode/${COMMIT}/package.json" | jq -r '.workspaces.catalog["@opentui/core"]')"
           test -n "$OPENTUI_VERSION" && [ "$OPENTUI_VERSION" != "null" ]
           OPENTUI_TAG="v${OPENTUI_VERSION#v}"
-
           SHOULD_BUILD=true
           if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
             PREFIX="opencode2-${TAG}-android-"
             MATCH="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq ".[] | select(.draft == false and (.tag_name | startswith(\"$PREFIX\"))) | .tag_name" | head -n 1 || true)"
             if [ -n "$MATCH" ]; then SHOULD_BUILD=false; fi
           fi
-
           echo "opencode_tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "opencode_version=${TAG#v}" >> "$GITHUB_OUTPUT"
           echo "opencode_commit=$COMMIT" >> "$GITHUB_OUTPUT"
@@ -88,24 +78,19 @@ jobs:
       OPENCODE_COMMIT: ${{ needs.resolve.outputs.opencode_commit }}
       OPENTUI_TAG: ${{ needs.resolve.outputs.opentui_tag }}
     steps:
-      - name: Checkout packaging repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Install Bun ${{ env.BUN_VERSION }}
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-
       - name: Install Zig 0.17.1
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
-
       - name: Install Android NDK
         uses: android-actions/setup-android@v3
         with:
           packages: ndk;27.2.12479018
-
       - name: Configure Android ARM64 libc sysroot for Zig
         run: |
           set -euo pipefail
@@ -123,70 +108,30 @@ jobs:
           darwin_sdk_dir=
           EOF
           echo "ANDROID_NDK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
-
-      - name: Build Bionic OpenTUI ${{ env.OPENTUI_TAG }}
+      - name: Build Bionic OpenTUI
         run: |
           set -euo pipefail
           git clone --depth 1 --branch "$OPENTUI_TAG" https://github.com/anomalyco/opentui.git opentui-upstream
           python3 - <<'PY'
           from pathlib import Path
-
           build_zig = Path("opentui-upstream/packages/native/build.zig")
           s = build_zig.read_text()
-          helper = (
-              'fn addAndroidNdkSystemIncludes(b: *std.Build, translate: *std.Build.Step.TranslateC, target: std.Build.ResolvedTarget) void {\\n'
-              '    if (target.result.abi != .android) return;\\n'
-              '    const sysroot = b.graph.environ_map.get("ANDROID_NDK_SYSROOT") orelse @panic("ANDROID_NDK_SYSROOT is required");\\n'
-              '    translate.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "include" }) });\\n'
-              '    translate.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "include", "aarch64-linux-android" }) });\\n'
-              '}\\n\\n'
-          )
+          helper = ('fn addAndroidNdkSystemIncludes(b: *std.Build, translate: *std.Build.Step.TranslateC, target: std.Build.ResolvedTarget) void {\n' '    if (target.result.abi != .android) return;\n' '    const sysroot = b.graph.environ_map.get("ANDROID_NDK_SYSROOT") orelse @panic("ANDROID_NDK_SYSROOT is required");\n' '    translate.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "include" }) });\n' '    translate.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "include", "aarch64-linux-android" }) });\n' '}\n\n')
           s = s.replace("fn addTranslatedCImports(", helper + "fn addTranslatedCImports(", 1)
-          for anchor, call in [
-              ("    });\\n    miniaudio_translate.addIncludePath", "addAndroidNdkSystemIncludes(b, miniaudio_translate, target);"),
-              ("    });\\n    yoga_translate.addIncludePath", "addAndroidNdkSystemIncludes(b, yoga_translate, target);"),
-              ('    });\\n    module.addImport("context_abi_c"', "addAndroidNdkSystemIncludes(b, header, target);"),
-          ]:
-              if anchor not in s:
-                  raise SystemExit(f"missing anchor: {anchor}")
-              s = s.replace(anchor, anchor.replace("    });\\n", f"    }});\\n    {call}\\n", 1), 1)
-          old_linux = (
-              '        .linux => {\\n'
-              '            module.linkSystemLibrary("dl", .{});\\n'
-              '            module.linkSystemLibrary("pthread", .{});\\n'
-              '            module.linkSystemLibrary("m", .{});\\n'
-              '        },'
-          )
-          new_linux = (
-              '        .linux => {\\n'
-              '            if (target.result.abi == .android) {\\n'
-              '                const sysroot = b.graph.environ_map.get("ANDROID_NDK_SYSROOT") orelse @panic("ANDROID_NDK_SYSROOT is required");\\n'
-              '                module.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "lib", "aarch64-linux-android", "35" }) });\\n'
-              '                module.linkSystemLibrary("dl", .{});\\n'
-              '                module.linkSystemLibrary("m", .{});\\n'
-              '            } else {\\n'
-              '                module.linkSystemLibrary("dl", .{});\\n'
-              '                module.linkSystemLibrary("pthread", .{});\\n'
-              '                module.linkSystemLibrary("m", .{});\\n'
-              '            }\\n'
-              '        },'
-          )
-          if old_linux not in s:
-              raise SystemExit("missing linux library block")
-          s = s.replace(old_linux, new_linux, 1)
+          for anchor, call in [("    });\n    miniaudio_translate.addIncludePath", "addAndroidNdkSystemIncludes(b, miniaudio_translate, target);"), ("    });\n    yoga_translate.addIncludePath", "addAndroidNdkSystemIncludes(b, yoga_translate, target);"), ('    });\n    module.addImport("context_abi_c"', "addAndroidNdkSystemIncludes(b, header, target);")]:
+              if anchor not in s: raise SystemExit(f"missing anchor: {anchor}")
+              s = s.replace(anchor, anchor.replace("    });\n", f"    }});\n    {call}\n", 1), 1)
+          old = ('        .linux => {\n' '            module.linkSystemLibrary("dl", .{});\n' '            module.linkSystemLibrary("pthread", .{});\n' '            module.linkSystemLibrary("m", .{});\n' '        },')
+          new = ('        .linux => {\n' '            if (target.result.abi == .android) {\n' '                const sysroot = b.graph.environ_map.get("ANDROID_NDK_SYSROOT") orelse @panic("ANDROID_NDK_SYSROOT is required");\n' '                module.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sysroot, "usr", "lib", "aarch64-linux-android", "35" }) });\n' '                module.linkSystemLibrary("dl", .{});\n' '                module.linkSystemLibrary("m", .{});\n' '            } else {\n' '                module.linkSystemLibrary("dl", .{});\n' '                module.linkSystemLibrary("pthread", .{});\n' '                module.linkSystemLibrary("m", .{});\n' '            }\n' '        },')
+          if old not in s: raise SystemExit("missing linux library block")
+          s = s.replace(old, new, 1)
           s = s.replace("windows or target.result.os.tag == .linux", "windows or (target.result.os.tag == .linux and target.result.abi != .android)", 1)
           build_zig.write_text(s)
-
-          host_zig = Path("opentui-upstream/packages/native/src/clipboard/host.zig")
-          hs = host_zig.read_text()
-          if ".linux => switch (pthread_tryjoin_np" not in hs:
-              raise SystemExit("missing pthread_tryjoin_np anchor")
-          hs = hs.replace(
-              ".linux => switch (pthread_tryjoin_np",
-              ".linux => if (comptime builtin.abi == .android) false else switch (pthread_tryjoin_np",
-              1,
-          )
-          host_zig.write_text(hs)
+          host = Path("opentui-upstream/packages/native/src/clipboard/host.zig")
+          h = host.read_text()
+          anchor = ".linux => switch (pthread_tryjoin_np"
+          if anchor not in h: raise SystemExit("missing pthread anchor")
+          host.write_text(h.replace(anchor, ".linux => if (comptime builtin.abi == .android) false else switch (pthread_tryjoin_np", 1))
           PY
           cd opentui-upstream/packages/native
           sh scripts/prepare-zig-deps.sh
@@ -194,26 +139,17 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/android-output"
           cp lib/aarch64-linux-android/libopentui.so "$GITHUB_WORKSPACE/android-output/libopentui.so"
           readelf -h "$GITHUB_WORKSPACE/android-output/libopentui.so" | grep -q AArch64
-
-      - name: Checkout exact upstream OpenCode commit ${{ env.OPENCODE_TAG }}
+      - name: Checkout exact OpenCode commit
         run: |
           set -euo pipefail
           git clone --filter=blob:none --no-checkout https://github.com/anomalyco/opencode.git opencode-upstream
           git -C opencode-upstream fetch --depth 1 origin "$OPENCODE_COMMIT"
           git -C opencode-upstream checkout --detach FETCH_HEAD
-
       - name: Install OpenCode dependencies
         working-directory: opencode-upstream
         run: bun install --os="*" --cpu="*" --libc="*"
-
-      - name: Apply Android and Bionic compatibility patches
-        run: |
-          set -euo pipefail
-          python3 scripts/patch-opencode-v2.4.2-android.py \\
-            --opencode-dir "$GITHUB_WORKSPACE/opencode-upstream" \\
-            --libopentui "$GITHUB_WORKSPACE/android-output/libopentui.so" \\
-            --phase all
-
+      - name: Apply Android/Bionic patch set
+        run: python3 scripts/patch-opencode-android.py --opencode-dir "$GITHUB_WORKSPACE/opencode-upstream" --libopentui "$GITHUB_WORKSPACE/android-output/libopentui.so" --phase all
       - name: Build Android ARM64 OpenCode2 binary
         working-directory: opencode-upstream/packages/cli
         env:
@@ -221,7 +157,6 @@ jobs:
           BUN_COMPILE_RELEASE: bun-v1.4.5
           GH_TOKEN: ${{ github.token }}
         run: bun run script/build.ts --skip-web-ui --skip-install
-
       - name: Verify Android ELF and package opencode2
         run: |
           set -euo pipefail
@@ -234,9 +169,7 @@ jobs:
           ASSET="opencode2-${OPENCODE_TAG}-android-aarch64-source.zip"
           (cd package && zip -qr "../$ASSET" .)
           sha256sum "$ASSET" > SHA256SUMS
-          cat SHA256SUMS
-
-      - name: Publish verified build for OpenCode ${{ env.OPENCODE_TAG }}
+      - name: Publish verified Android build
         uses: softprops/action-gh-release@v2
         with:
           tag_name: opencode2-${{ env.OPENCODE_TAG }}-android-${{ github.run_number }}
@@ -245,8 +178,7 @@ jobs:
           files: |
             opencode2-${{ env.OPENCODE_TAG }}-android-aarch64-source.zip
             SHA256SUMS
-
-      - name: Upload source build artifact
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: opencode2-${{ env.OPENCODE_TAG }}-android-aarch64-source

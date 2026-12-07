@@ -21,11 +21,11 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 
 def patch_opencode_source(root: Path) -> None:
     build_ts = root / "packages/cli/script/build.ts"
-    replace_once(build_ts, '  { os: "linux", arch: "arm64" },\\n', '  { os: "android", arch: "arm64" },\\n  { os: "linux", arch: "arm64" },\\n', "build.ts: add android-arm64 target")
-    replace_once(build_ts, '        contents: `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\\n', '        contents: item.os === "android" ? "export default () => undefined" : `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\\n', "build.ts: skip @parcel/watcher on android")
-    replace_once(build_ts, '    item.os === "darwin" && item.arch === "x64"\\n', '    (item.os === "darwin" && item.arch === "x64") || item.os === "android"\\n', "build.ts: disable iroh on android")
-    replace_once(build_ts, '      target: target.replace(binary, "bun") as Bun.Build.CompileTarget,\\n', '      target: (item.os === "android" ? "bun-linux-arm64" : target.replace(binary, "bun")) as Bun.Build.CompileTarget,\\n', "build.ts: map android compile target")
-    replace_once(build_ts, '      OPENCODE_LIBC: item.os === "linux" ? `\\'${item.abi ?? "glibc"}\\'` : "undefined",\\n', '      OPENCODE_LIBC: item.os === "android" ? "\\'bionic\\'" : item.os === "linux" ? `\\'${item.abi ?? "glibc"}\\'` : "undefined",\\n', "build.ts: set OPENCODE_LIBC for android")
+    replace_once(build_ts, '  { os: "linux", arch: "arm64" },\n', '  { os: "android", arch: "arm64" },\n  { os: "linux", arch: "arm64" },\n', "build.ts: add android-arm64 target")
+    replace_once(build_ts, '        contents: `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\n', '        contents: item.os === "android" ? "export default () => undefined" : `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\n', "build.ts: skip @parcel/watcher on android")
+    replace_once(build_ts, '    item.os === "darwin" && item.arch === "x64"\n', '    (item.os === "darwin" && item.arch === "x64") || item.os === "android"\n', "build.ts: disable iroh on android")
+    replace_once(build_ts, '      target: target.replace(binary, "bun") as Bun.Build.CompileTarget,\n', '      target: (item.os === "android" ? "bun-linux-arm64" : target.replace(binary, "bun")) as Bun.Build.CompileTarget,\n', "build.ts: map android compile target")
+    replace_once(build_ts, '      OPENCODE_LIBC: item.os === "linux" ? `\'${item.abi ?? "glibc"}\'` : "undefined",\n', '      OPENCODE_LIBC: item.os === "android" ? "\'bionic\'" : item.os === "linux" ? `\'${item.abi ?? "glibc"}\'` : "undefined",\n', "build.ts: set OPENCODE_LIBC for android")
     old_bun = '''  const platform = item.os === "win32" ? "windows" : item.os
   const name = [
     "bun",
@@ -59,27 +59,27 @@ def patch_opencode_source(root: Path) -> None:
             ("      ", "return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish)", "Effect.runFork"),
         ]
         for indent, call, fork_fn in anchors:
-            anchor = f"{indent}{call}\\n"
+            anchor = f"{indent}{call}\n"
             if anchor not in wtext:
                 continue
             fallback = (
-                f'{indent}if (process.platform === "android") {{\\n'
-                f'{indent}  const ignored = input.ignore.map((entry) => path.resolve(input.target, entry))\\n'
-                f'{indent}  return Effect.try({{\\n'
-                f'{indent}    try: () => watch(input.target, {{ recursive: true }}, (eventType, file) => {{\\n'
-                f'{indent}      const fullPath = file ? path.resolve(input.target, file.toString()) : input.target\\n'
-                f'{indent}      if (ignored.some((entry) => FSUtil.contains(entry, fullPath))) return\\n'
-                f'{indent}      input.publish({{ path: fullPath, type: eventType === "rename" ? "create" : "update" }})\\n'
-                f'{indent}    }}),\\n'
-                f'{indent}    catch: (error) => error,\\n'
-                f'{indent}  }}).pipe(\\n'
-                f'{indent}    Effect.map((subscription): Subscription => ({{\\n'
-                f'{indent}      subscription.on("error", (error: unknown) => {fork_fn}(Effect.logError("watcher callback failed", {{ path: input.target, error }})))\\n'
-                f'{indent}      return {{ unsubscribe: () => Promise.resolve(subscription.close()), backend: "node-recursive" }}\\n'
-                f'{indent}    }}),\\n'
-                f'{indent}    Effect.catch((error) => isRecord(error) && error.code === "ENOENT" ? Effect.undefined : Effect.logError("failed to watch directory", {{ path: input.target, error }}).pipe(Effect.as(undefined))),\\n'
-                f'{indent}  )\\n'
-                f'{indent}}}\\n'
+                f'{indent}if (process.platform === "android") {{\n'
+                f'{indent}  const ignored = input.ignore.map((entry) => path.resolve(input.target, entry))\n'
+                f'{indent}  return Effect.try({{\n'
+                f'{indent}    try: () => watch(input.target, {{ recursive: true }}, (eventType, file) => {{\n'
+                f'{indent}      const fullPath = file ? path.resolve(input.target, file.toString()) : input.target\n'
+                f'{indent}      if (ignored.some((entry) => FSUtil.contains(entry, fullPath))) return\n'
+                f'{indent}      input.publish({{ path: fullPath, type: eventType === "rename" ? "create" : "update" }})\n'
+                f'{indent}    }}),\n'
+                f'{indent}    catch: (error) => error,\n'
+                f'{indent}  }}).pipe(\n'
+                f'{indent}    Effect.map((subscription): Subscription => ({{\n'
+                f'{indent}      subscription.on("error", (error: unknown) => {fork_fn}(Effect.logError("watcher callback failed", {{ path: input.target, error }})))\n'
+                f'{indent}      return {{ unsubscribe: () => Promise.resolve(subscription.close()), backend: "node-recursive" }}\n'
+                f'{indent}    }}),\n'
+                f'{indent}    Effect.catch((error) => isRecord(error) && error.code === "ENOENT" ? Effect.undefined : Effect.logError("failed to watch directory", {{ path: input.target, error }}).pipe(Effect.as(undefined))),\n'
+                f'{indent}  )\n'
+                f'{indent}}}\n'
             )
             watcher_ts.write_text(wtext.replace(anchor, fallback + anchor, 1), encoding="utf-8")
             break
@@ -158,11 +158,11 @@ def patch_opentui_node_modules(root: Path, libopentui_so: Path) -> None:
         text = js_path.read_text(encoding="utf-8")
         changed = False
         if 'win32: "opentui.dll"' in text and 'android: "libopentui.so"' not in text:
-            text = text.replace('win32: "opentui.dll"', 'win32: "opentui.dll",\\n  android: "libopentui.so"', 1); changed = True
+            text = text.replace('win32: "opentui.dll"', 'win32: "opentui.dll",\n  android: "libopentui.so"', 1); changed = True
         if 'if (process.platform === "darwin") {' in text and 'if (process.platform === "android") {' not in text:
-            text = text.replace('if (process.platform === "darwin") {', 'if (process.platform === "android") {\\n    return (await import("@opentui/core-linux-arm64")).default;\\n  }\\n  if (process.platform === "darwin") {', 1); changed = True
-        unsafe = "if (pointer > BigInt(Number.MAX_SAFE_INTEGER)) {\\n    throw new Error(POINTER_UNSAFE);\\n  }"
-        if unsafe in text: text = text.replace(unsafe, "if (pointer > BigInt(Number.MAX_SAFE_INTEGER)) {\\n    return pointer;\\n  }", 1); changed = True
+            text = text.replace('if (process.platform === "darwin") {', 'if (process.platform === "android") {\n    return (await import("@opentui/core-linux-arm64")).default;\n  }\n  if (process.platform === "darwin") {', 1); changed = True
+        unsafe = "if (pointer > BigInt(Number.MAX_SAFE_INTEGER)) {\n    throw new Error(POINTER_UNSAFE);\n  }"
+        if unsafe in text: text = text.replace(unsafe, "if (pointer > BigInt(Number.MAX_SAFE_INTEGER)) {\n    return pointer;\n  }", 1); changed = True
         if changed: js_path.write_text(text, encoding="utf-8"); patched_files += 1
     if patched_files == 0: raise SystemExit("no @opentui/core loader files matched for patching")
 

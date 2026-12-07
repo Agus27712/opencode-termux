@@ -151,9 +151,10 @@ jobs:
         working-directory: opencode-upstream/packages/cli
         env:
           OPENCODE_TARGET: android-arm64
+          OPENCODE_CHANNEL: latest
           BUN_COMPILE_RELEASE: bun-v1.4.5
           GH_TOKEN: ${{ github.token }}
-        run: bun run script/build.ts --skip-web-ui --skip-install
+        run: OPENCODE_VERSION="${OPENCODE_TAG#v}" bun run script/build.ts --skip-web-ui --skip-install
       - name: Verify Android ELF and package opencode2
         run: |
           set -euo pipefail

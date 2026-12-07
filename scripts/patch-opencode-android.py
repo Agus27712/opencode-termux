@@ -74,7 +74,7 @@ def patch_opencode_source(root: Path) -> None:
                 f'{indent}    catch: (error) => error,\n'
                 f'{indent}  }}).pipe(\n'
                 f'{indent}    Effect.map((subscription): Subscription => {{\n'
-                f'{indent}      subscription.on("error", (error: unknown) =>\n'
+                f'{indent}      subscription.on("error", (error: unknown) => {{\n'
                 f'{indent}        {fork_fn}(Effect.logError("watcher callback failed", {{ path: input.target, error }})),\n'
                 f'{indent}      )\n'
                 f'{indent}      return {{ unsubscribe: () => Promise.resolve(subscription.close()), backend: "node-recursive" }}\n'

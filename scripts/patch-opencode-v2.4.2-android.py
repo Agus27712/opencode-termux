@@ -120,36 +120,55 @@ def patch_opencode_source(root: Path) -> None:
     )
 
     watcher_ts = root / "packages/core/src/filesystem/watcher.ts"
-    replace_once(
-        watcher_ts,
-        '      return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish)\n',
-        '      if (process.platform === "android") {\n'
-        '        const ignored = input.ignore.map((entry) => path.resolve(input.target, entry))\n'
-        '        return Effect.try({\n'
-        '          try: () =>\n'
-        '            watch(input.target, { recursive: true }, (eventType, file) => {\n'
-        '              const fullPath = file ? path.resolve(input.target, file.toString()) : input.target\n'
-        '              if (ignored.some((entry) => FSUtil.contains(entry, fullPath))) return\n'
-        '              input.publish({ path: fullPath, type: eventType === "rename" ? "create" : "update" })\n'
-        '            }),\n'
-        '          catch: (error) => error,\n'
-        '        }).pipe(\n'
-        '          Effect.map((subscription): Subscription => {\n'
-        '            subscription.on("error", (error: unknown) =>\n'
-        '              Effect.runFork(Effect.logError("watcher callback failed", { path: input.target, error })),\n'
-        '            )\n'
-        '            return { unsubscribe: () => Promise.resolve(subscription.close()), backend: "node-recursive" }\n'
-        '          }),\n'
-        '          Effect.catch((error) =>\n'
-        '            isRecord(error) && error.code === "ENOENT"\n'
-        '              ? Effect.undefined\n'
-        '              : Effect.logError("failed to watch directory", { path: input.target, error }).pipe(Effect.as(undefined)),\n'
-        '          ),\n'
-        '        )\n'
-        '      }\n'
-        '      return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish)\n',
-        "watcher.ts: android recursive fs.watch fallback",
-    )
+    wtext = watcher_ts.read_text(encoding="utf-8")
+    if 'backend: "node-recursive"' in wtext:
+        print(f"already patched: watcher.ts ({watcher_ts})")
+    else:
+        for indent, call, fork_fn in [
+            (
+                "        ",
+                "return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish, runFork)",
+                "runFork",
+            ),
+            (
+                "      ",
+                "return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish)",
+                "Effect.runFork",
+            ),
+        ]:
+            anchor = f"{indent}{call}\n"
+            if anchor in wtext:
+                fallback = (
+                    f'{indent}if (process.platform === "android") {{\n'
+                    f'{indent}  const ignored = input.ignore.map((entry) => path.resolve(input.target, entry))\n'
+                    f'{indent}  return Effect.try({{\n'
+                    f'{indent}    try: () =>\n'
+                    f'{indent}      watch(input.target, {{ recursive: true }}, (eventType, file) => {{\n'
+                    f'{indent}        const fullPath = file ? path.resolve(input.target, file.toString()) : input.target\n'
+                    f'{indent}        if (ignored.some((entry) => FSUtil.contains(entry, fullPath))) return\n'
+                    f'{indent}        input.publish({{ path: fullPath, type: eventType === "rename" ? "create" : "update" }})\n'
+                    f'{indent}      }}),\n'
+                    f'{indent}    catch: (error) => error,\n'
+                    f'{indent}  }}).pipe(\n'
+                    f'{indent}    Effect.map((subscription): Subscription => {{\n'
+                    f'{indent}      subscription.on("error", (error: unknown) =>\n'
+                    f'{indent}        {fork_fn}(Effect.logError("watcher callback failed", {{ path: input.target, error }})),\n'
+                    f'{indent}      )\n'
+                    f'{indent}      return {{ unsubscribe: () => Promise.resolve(subscription.close()), backend: "node-recursive" }}\n'
+                    f'{indent}    }}),\n'
+                    f'{indent}    Effect.catch((error) =>\n'
+                    f'{indent}      isRecord(error) && error.code === "ENOENT"\n'
+                    f'{indent}        ? Effect.undefined\n'
+                    f'{indent}        : Effect.logError("failed to watch directory", {{ path: input.target, error }}).pipe(Effect.as(undefined)),\n'
+                    f'{indent}    ),\n'
+                    f'{indent}  )\n'
+                    f'{indent}}}\n'
+                )
+                watcher_ts.write_text(wtext.replace(anchor, fallback + anchor, 1), encoding="utf-8")
+                print(f"patched: watcher.ts ({fork_fn}) ({watcher_ts})")
+                break
+        else:
+            raise SystemExit(f"anchor missing for watcher.ts in {watcher_ts}")
 
     pty_ts = root / "packages/core/src/pty/pty.bun.ts"
     new_pty = '''import { dlopen } from "bun:ffi"

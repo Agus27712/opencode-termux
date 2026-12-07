@@ -6,13 +6,13 @@ Native Android/Termux port and packaging project for the OpenCode CLI.
 
 ## Current status
 
-**An Android ARM64 `opencode2` build based on OpenCode `v2.4.5` has been published and confirmed running on a maintainer's Termux device.** The build targets Android Bionic without PRoot or a glibc userspace.
+**An Android ARM64 `opencode2` build based on OpenCode `v2.4.5` has been published and confirmed running on a maintainer's Termux device.** It targets Android Bionic without PRoot or a glibc userspace.
 
 Latest published build: [`opencode2-v2.4.5-android-10`](https://github.com/Agus27712/opencode-termux/releases/tag/opencode2-v2.4.5-android-10). `opencode2` is intentionally separate from `opencode` and does not replace an existing installation.
 
 ### Device validation status
 
-On 2026-12-07, the maintainer confirmed on-device that `opencode2 --version` reports v2.4.5 and that the interactive TUI launches and works in Termux. This is a maintainer-reported check on that device, not a compatibility guarantee across Android/Termux versions or a claim that every feature has been exhaustively tested.
+On 2026-12-07, the maintainer confirmed on-device that `opencode2 --version` reports v2.4.5 and the interactive TUI launches and works in Termux. This is a maintainer-reported check on that device, not a compatibility guarantee across Android/Termux versions or a claim that every feature has been exhaustively tested.
 
 Still to validate more broadly:
 
@@ -35,7 +35,7 @@ opencode2
 
 ## Automatic upstream release builds
 
-The [`OpenCode Android ARM64 Bionic build`](.github/workflows/opencode-android-build.yml) workflow polls the stable Releases API for [`anomalyco/opencode`](https://github.com/anomalyco/opencode) hourly. It resolves the exact upstream release tag and commit, rejects draft/prerelease tags, checks for an existing versioned Android release, then builds and publishes `opencode2` only after the configured Android build and ELF verification steps pass. It can also be run manually for an exact stable tag (or with a blank tag to use latest stable).
+The [`OpenCode Android ARM64 Bionic build`](.github/workflows/opencode-android-build.yml) workflow polls the stable Releases API for [`anomalyco/opencode`](https://github.com/anomalyco/opencode) hourly. It resolves the exact upstream release tag and commit, rejects draft/prerelease tags, skips versions with an existing Android release, and builds from that exact revision. It can also be run manually for an exact stable tag (or with a blank tag for latest stable).
 
 ## Project goals
 
@@ -58,7 +58,7 @@ Project notes:
 
 ## Build and diagnostics
 
-The repository keeps one production release/build workflow and one optional Android runtime-probe workflow. Exploratory preflight and OpenTUI spike workflows were removed after their relevant checks were folded into the production build or the integration was established.
+The repository maintains one production build/release workflow and an optional Android runtime-probe workflow. Exploratory preflight and OpenTUI spike workflows were removed after their relevant checks were incorporated or superseded.
 
 - [GitHub Actions](https://github.com/Agus27712/opencode-termux/actions)
 - [OpenCode Android ARM64 build](.github/workflows/opencode-android-build.yml)

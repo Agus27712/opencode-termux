@@ -6,7 +6,7 @@ on:
       opencode_tag:
         description: "Exact upstream OpenCode tag"
         required: true
-        default: "v2.4.2"
+        default: "v2.4.5"
 
 permissions:
   contents: read
@@ -20,37 +20,30 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Checkout this repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y jq
-
-      - name: Checkout pinned OpenCode source
+      - name: Checkout exact upstream OpenCode release
         env:
           OPENCODE_TAG: ${{ inputs.opencode_tag }}
         run: |
           set -euo pipefail
           git clone --depth 1 --branch "$OPENCODE_TAG" https://github.com/anomalyco/opencode.git upstream
           echo "OPENCODE_COMMIT=$(git -C upstream rev-parse HEAD)" >> "$GITHUB_ENV"
-
-      - name: Resolve dependency versions from upstream manifests
+      - name: Resolve upstream dependency versions
         run: |
           set -euo pipefail
           ROOT=upstream/package.json
           CORE=upstream/packages/core/package.json
-
           BUN_VERSION="$(jq -r '.packageManager | sub("^bun@"; "")' "$ROOT")"
           OPENTUI_VERSION="$(jq -r '.workspaces.catalog["@opentui/core"]' "$ROOT")"
           OPENTUI_SOLID_VERSION="$(jq -r '.workspaces.catalog["@opentui/solid"]' "$ROOT")"
           PTY_VERSION="$(jq -r '.dependencies["@opencode/pty"]' "$CORE")"
           BUN_PTY_VERSION="$(jq -r '.dependencies["bun-pty"]' "$CORE")"
           WATCHER_VERSION="$(jq -r '.dependencies["@parcel/watcher"]' "$CORE")"
-
           for value in "$BUN_VERSION" "$OPENTUI_VERSION" "$OPENTUI_SOLID_VERSION" "$PTY_VERSION" "$BUN_PTY_VERSION" "$WATCHER_VERSION"; do
             test -n "$value" && test "$value" != "null"
           done
-
           {
             echo "BUN_VERSION=$BUN_VERSION"
             echo "OPENTUI_VERSION=$OPENTUI_VERSION"
@@ -59,10 +52,8 @@ jobs:
             echo "BUN_PTY_VERSION=$BUN_PTY_VERSION"
             echo "WATCHER_VERSION=$WATCHER_VERSION"
           } >> "$GITHUB_ENV"
-
           {
             echo "## Android ARM64 preflight"
-            echo ""
             echo "- OpenCode tag: ${{ inputs.opencode_tag }}"
             echo "- OpenCode commit: $OPENCODE_COMMIT"
             echo "- Bun: $BUN_VERSION"
@@ -71,31 +62,15 @@ jobs:
             echo "- bun-pty: $BUN_PTY_VERSION"
             echo "- Parcel watcher: $WATCHER_VERSION"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Verify official Bun Android ARM64 asset and checksum
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify official Bun Android asset and checksum
         run: |
           set -euo pipefail
           TAG="bun-v$BUN_VERSION"
-          RELEASE="$(gh api "repos/oven-sh/bun/releases/tags/$TAG")"
-
-          echo "$RELEASE" | jq -e '.assets[] | select(.name == "bun-linux-aarch64-android.zip")' >/dev/null
-
-          CHECKSUM_URL="https://github.com/oven-sh/bun/releases/download/$TAG/SHASUMS256.txt"
-          curl -fsSL "$CHECKSUM_URL" -o bun-SHASUMS256.txt
+          gh api "repos/oven-sh/bun/releases/tags/$TAG" | jq -e '.assets[] | select(.name == "bun-linux-aarch64-android.zip")' >/dev/null
+          curl -fsSL "https://github.com/oven-sh/bun/releases/download/$TAG/SHASUMS256.txt" -o bun-SHASUMS256.txt
           CHECKSUM="$(awk '$2 == "bun-linux-aarch64-android.zip" {print $1}' bun-SHASUMS256.txt)"
           test -n "$CHECKSUM"
-
           echo "BUN_ANDROID_SHA256=$CHECKSUM" >> "$GITHUB_ENV"
-          {
-            echo ""
-            echo "### Bun Android asset"
-            echo '- Asset: `bun-linux-aarch64-android.zip`'
-            echo "- Bun tag: $TAG"
-            echo "- SHA-256: $CHECKSUM"
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload preflight manifest
         run: |
           set -euo pipefail
@@ -111,9 +86,7 @@ jobs:
           BUN_PTY_VERSION=$BUN_PTY_VERSION
           WATCHER_VERSION=$WATCHER_VERSION
           EOF
-          cat android-build-manifest.txt
           cat android-build-manifest.txt >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/upload-artifact@v4
         with:
           name: android-build-manifest-${{ inputs.opencode_tag }}

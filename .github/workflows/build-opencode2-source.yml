@@ -1,4 +1,4 @@
-name: Build OpenCode2 v2.4.2 from Source (Android ARM64 Bionic)
+name: Build OpenCode2 from Source (Android ARM64 Bionic)
 
 on:
   push:
@@ -6,7 +6,14 @@ on:
     paths:
       - ".github/workflows/build-opencode2-source.yml"
       - "scripts/patch-opencode-v2.4.2-android.py"
+  schedule:
+    - cron: "0 0 * * *"
   workflow_dispatch:
+    inputs:
+      opencode_tag:
+        description: "Upstream OpenCode tag (or 'latest')"
+        required: false
+        default: "latest"
 
 permissions:
   contents: write
@@ -16,16 +23,68 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  OPENCODE_VERSION: "2.4.2"
-  OPENCODE_COMMIT: "fc31a485317970bcf6be7b431a9830aaef875731"
-  OPENTUI_COMMIT: "c93d6f5a57c6d206399d2506aa7e05153b88ffd5"
   BUN_VERSION: "1.4.5"
 
 jobs:
+  resolve:
+    name: Resolve latest upstream OpenCode & OpenTUI
+    runs-on: ubuntu-24.04
+    outputs:
+      opencode_tag: ${{ steps.meta.outputs.opencode_tag }}
+      opencode_version: ${{ steps.meta.outputs.opencode_version }}
+      opencode_commit: ${{ steps.meta.outputs.opencode_commit }}
+      opentui_tag: ${{ steps.meta.outputs.opentui_tag }}
+      should_build: ${{ steps.meta.outputs.should_build }}
+    steps:
+      - name: Resolve upstream version and check existing releases
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.opencode_tag || 'latest' }}
+        run: |
+          set -euo pipefail
+          if [ "$INPUT_TAG" = "latest" ]; then
+            TAG="$(curl -fsSL https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -r '.tag_name')"
+          else
+            TAG="$INPUT_TAG"
+          fi
+          VER="${TAG#v}"
+          COMMIT="$(git ls-remote --tags https://github.com/anomalyco/opencode.git "refs/tags/${TAG}^{}" | awk '{print $1}')"
+          if [ -z "$COMMIT" ]; then
+            COMMIT="$(git ls-remote --tags https://github.com/anomalyco/opencode.git "refs/tags/${TAG}" | awk '{print $1}')"
+          fi
+          test -n "$COMMIT"
+
+          OPENTUI_VER="$(curl -fsSL "https://raw.githubusercontent.com/anomalyco/opencode/${COMMIT}/package.json" | jq -r '.workspaces.catalog["@opentui/core"]')"
+          test -n "$OPENTUI_VER" && [ "$OPENTUI_VER" != "null" ]
+          OPENTUI_TAG="v${OPENTUI_VER#v}"
+
+          SHOULD_BUILD="true"
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
+            EXISTS="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=20" | jq -r --arg p "opencode2-${TAG}-android-" '[.[] | select(.tag_name | startswith($p))] | length')"
+            if [ "$EXISTS" -gt 0 ]; then
+              SHOULD_BUILD="false"
+            fi
+          fi
+
+          echo "opencode_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "opencode_version=$VER" >> "$GITHUB_OUTPUT"
+          echo "opencode_commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "opentui_tag=$OPENTUI_TAG" >> "$GITHUB_OUTPUT"
+          echo "should_build=$SHOULD_BUILD" >> "$GITHUB_OUTPUT"
+          echo "Resolved: $TAG ($COMMIT), OpenTUI $OPENTUI_TAG, should_build=$SHOULD_BUILD"
+
   build:
-    name: Build OpenCode2 v2.4.2 (Android ARM64)
+    name: Build OpenCode2 ${{ needs.resolve.outputs.opencode_tag }} (Android ARM64)
+    needs: resolve
+    if: needs.resolve.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      OPENCODE_TAG: ${{ needs.resolve.outputs.opencode_tag }}
+      OPENCODE_VERSION: ${{ needs.resolve.outputs.opencode_version }}
+      OPENCODE_COMMIT: ${{ needs.resolve.outputs.opencode_commit }}
+      OPENTUI_TAG: ${{ needs.resolve.outputs.opentui_tag }}
     steps:
       - name: Checkout packaging repository
         uses: actions/checkout@v4
@@ -63,12 +122,10 @@ jobs:
           EOF
           echo "ANDROID_NDK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
 
-      - name: Build Bionic OpenTUI v0.9.9
+      - name: Build Bionic OpenTUI ${{ env.OPENTUI_TAG }}
         run: |
           set -euo pipefail
-          git clone --filter=blob:none --no-checkout https://github.com/anomalyco/opentui.git opentui-upstream
-          git -C opentui-upstream fetch --depth 1 origin "$OPENTUI_COMMIT"
-          git -C opentui-upstream checkout --detach FETCH_HEAD
+          git clone --depth 1 --branch "$OPENTUI_TAG" https://github.com/anomalyco/opentui.git opentui-upstream
           python3 - <<'PY'
           from pathlib import Path
 
@@ -140,7 +197,7 @@ jobs:
           cp lib/aarch64-linux-android/libopentui.so "$GITHUB_WORKSPACE/android-output/libopentui.so"
           readelf -h "$GITHUB_WORKSPACE/android-output/libopentui.so" | grep -q AArch64
 
-      - name: Checkout pinned OpenCode v2.4.2
+      - name: Checkout upstream OpenCode ${{ env.OPENCODE_TAG }}
         run: |
           set -euo pipefail
           git clone --filter=blob:none --no-checkout https://github.com/anomalyco/opencode.git opencode-upstream
@@ -180,28 +237,29 @@ jobs:
           readelf -l "$BIN" | grep -q '/system/bin/linker64'
           mkdir -p package/bin
           install -m 0755 "$BIN" package/bin/opencode2
+          ASSET="opencode2-${OPENCODE_TAG}-android-aarch64-source.zip"
           cd package
-          zip -qr ../opencode2-v2.4.2-android-aarch64-source.zip .
+          zip -qr "../$ASSET" .
           cd ..
-          sha256sum opencode2-v2.4.2-android-aarch64-source.zip > SHA256SUMS
+          sha256sum "$ASSET" > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish opencode2 release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: opencode2-v${{ env.OPENCODE_VERSION }}-android-${{ github.run_number }}
-          name: OpenCode2 v${{ env.OPENCODE_VERSION }} Android ARM64 (build ${{ github.run_number }})
+          tag_name: opencode2-${{ env.OPENCODE_TAG }}-android-${{ github.run_number }}
+          name: OpenCode2 ${{ env.OPENCODE_TAG }} Android ARM64 (build ${{ github.run_number }})
           make_latest: true
           files: |
-            opencode2-v2.4.2-android-aarch64-source.zip
+            opencode2-${{ env.OPENCODE_TAG }}-android-aarch64-source.zip
             SHA256SUMS
 
       - name: Upload opencode2 source build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: opencode2-v2.4.2-android-aarch64-source
+          name: opencode2-${{ env.OPENCODE_TAG }}-android-aarch64-source
           path: |
-            opencode2-v2.4.2-android-aarch64-source.zip
+            opencode2-${{ env.OPENCODE_TAG }}-android-aarch64-source.zip
             SHA256SUMS
           if-no-files-found: error
           retention-days: 14

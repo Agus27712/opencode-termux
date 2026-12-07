@@ -24,7 +24,7 @@ def patch_opencode_source(root: Path) -> None:
     replace_once(build_ts, '  { os: "linux", arch: "arm64" },\n', '  { os: "android", arch: "arm64" },\n  { os: "linux", arch: "arm64" },\n', "build.ts: add android-arm64 target")
     replace_once(build_ts, '        contents: `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\n', '        contents: item.os === "android" ? "export default () => undefined" : `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,\n', "build.ts: skip @parcel/watcher on android")
     replace_once(build_ts, '    item.os === "darwin" && item.arch === "x64"\n', '    (item.os === "darwin" && item.arch === "x64") || item.os === "android"\n', "build.ts: disable iroh on android")
-    replace_once(build_ts, '      target: target.replace(binary, "bun") as Bun.Build.CompileTarget,\n', '      target: (item.os === "android" ? "bun-linux-arm64" : target.replace(binary, "bun")) as Bun.Build.CompileTarget,\n', "build.ts: map android compile target")
+    replace_once(build_ts, '      target: target.replace(binary, "bun") as Bun.Build.CompileTarget,\n', '      target: (item.os === "android" ? "bun-linux-arm64" : target.replace(binary, "bun")) as Bun.Build.CompileTarget,\n', "build.ts: map Android compile target")
     replace_once(build_ts, '      OPENCODE_LIBC: item.os === "linux" ? `\\'${item.abi ?? "glibc"}\\'` : "undefined",\n', '      OPENCODE_LIBC: item.os === "android" ? "\\'bionic\\'" : item.os === "linux" ? `\\'${item.abi ?? "glibc"}\\'` : "undefined",\n', "build.ts: set OPENCODE_LIBC for android")
     old_bun = '''  const platform = item.os === "win32" ? "windows" : item.os
   const name = [

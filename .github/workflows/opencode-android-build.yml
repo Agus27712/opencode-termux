@@ -13,10 +13,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: opencode-android-build
-  cancel-in-progress: true
-
 env:
   BUN_VERSION: "1.4.5"
 
@@ -26,12 +22,11 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       opencode_tag: ${{ steps.meta.outputs.opencode_tag }}
-      opencode_version: ${{ steps.meta.outputs.opencode_version }}
       opencode_commit: ${{ steps.meta.outputs.opencode_commit }}
       opentui_tag: ${{ steps.meta.outputs.opentui_tag }}
       should_build: ${{ steps.meta.outputs.should_build }}
     steps:
-      - name: Resolve release and skip already-published versions
+      - name: Resolve stable release and skip published versions
         id: meta
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,7 +55,6 @@ jobs:
             if [ -n "$MATCH" ]; then SHOULD_BUILD=false; fi
           fi
           echo "opencode_tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "opencode_version=${TAG#v}" >> "$GITHUB_OUTPUT"
           echo "opencode_commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "opentui_tag=$OPENTUI_TAG" >> "$GITHUB_OUTPUT"
           echo "should_build=$SHOULD_BUILD" >> "$GITHUB_OUTPUT"
@@ -74,7 +68,6 @@ jobs:
     timeout-minutes: 60
     env:
       OPENCODE_TAG: ${{ needs.resolve.outputs.opencode_tag }}
-      OPENCODE_VERSION: ${{ needs.resolve.outputs.opencode_version }}
       OPENCODE_COMMIT: ${{ needs.resolve.outputs.opencode_commit }}
       OPENTUI_TAG: ${{ needs.resolve.outputs.opentui_tag }}
     steps:

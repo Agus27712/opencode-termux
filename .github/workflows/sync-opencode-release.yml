@@ -1,8 +1,8 @@
 name: Sync OpenCode upstream release
 
 on:
-  # GitHub Actions does not support watching releases in another repository
-  # directly, so poll the upstream Releases API for new stable releases.
+  # GitHub Actions cannot subscribe to releases in another repository directly;
+  # poll upstream's stable Releases API and dispatch our pinned Android build.
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: sync-opencode-upstream
@@ -21,15 +22,14 @@ concurrency:
 
 jobs:
   sync:
-    name: Preflight and build latest stable OpenCode for Termux
+    name: Dispatch Android build for latest stable release
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 10
     steps:
       - name: Checkout packaging repository
         uses: actions/checkout@v4
 
-      - name: Resolve a stable upstream release
-        id: release
+      - name: Resolve stable upstream release and dispatch build
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.opencode_tag }}
@@ -47,13 +47,18 @@ jobs:
             echo "Refusing draft or prerelease: $TAG" >&2
             exit 1
           }
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Upstream stable release selected: $TAG"
 
-      - name: Run existing Android ARM64 preflight for the exact release
-        env:
-          OPENCODE_TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          set -euo pipefail
-          gh workflow run android-preflight.yml --ref "$GITHUB_REF_NAME" -f "opencode_tag=$OPENCODE_TAG"
-          echo "Dispatched Android preflight for $OPENCODE_TAG. Review its workflow run; this sync workflow does not publish or replace the Termux installation."
+          # Avoid an hourly rebuild once any successful-version release for this
+          # upstream tag exists in this repository.
+          RELEASE_PREFIX="opencode2-${TAG}-android-"
+          FOUND="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq ".[] | select(.draft == false and (.tag_name | startswith(\"$RELEASE_PREFIX\"))) | .tag_name" | head -n 1 || true)"
+          if [ -n "$FOUND" ]; then
+            echo "Already published for $TAG: $FOUND; nothing to dispatch."
+            exit 0
+          fi
+
+          echo "Dispatching existing Android ARM64 source-build workflow for $TAG"
+          gh workflow run build-opencode2-source.yml \
+            --ref "$GITHUB_REF_NAME" \
+            -f "opencode_tag=$TAG"
+          echo "Dispatched build-opencode2-source.yml for $TAG. Follow its run through build, validation, and release publication; no device installation is performed."

@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: opencode-android-build
+  cancel-in-progress: true
+
 env:
   BUN_VERSION: "1.4.5"
 
@@ -51,7 +55,7 @@ jobs:
           SHOULD_BUILD=true
           if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
             PREFIX="opencode2-${TAG}-android-"
-            MATCH="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq ".[] | select(.draft == false and (.tag_name | startswith(\"$PREFIX\"))) | .tag_name" | head -n 1 || true)"
+            MATCH="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' | grep -F -m 1 "$PREFIX" || true)"
             if [ -n "$MATCH" ]; then SHOULD_BUILD=false; fi
           fi
           echo "opencode_tag=$TAG" >> "$GITHUB_OUTPUT"

@@ -6,29 +6,24 @@ Native Android/Termux port and packaging project for the OpenCode CLI.
 
 ## Current status
 
-**Milestone reached: `opencode2` successfully launches on a real Android ARM64 device running Termux, without PRoot or a glibc userspace.**
+**The Android ARM64 `opencode2` binary has been built and published from OpenCode `v2.4.5`.** The build is produced by GitHub Actions for Android Bionic and is intended for native Termux use without PRoot or a glibc userspace.
 
-The earlier OpenTUI startup blocker caused by a glibc `libm.so.6` dependency has been addressed in the working build. The command remains isolated as `opencode2` and does not replace an existing `opencode` installation.
+The latest published build is [`opencode2-v2.4.5-android-10`](https://github.com/Agus27712/opencode-termux/releases/tag/opencode2-v2.4.5-android-10). `opencode2` remains a separate command and does not replace an existing `opencode` installation.
 
-### Verified on-device
+### Device validation status
 
-- Android ARM64 / AArch64.
-- Native Termux execution (no root, PRoot, chroot, or Alpine).
-- `opencode2 --version` executes.
-- Interactive `opencode2` launch succeeds and the TUI starts.
+The build/release being published does **not** itself verify that this current `v2.4.5` build works on a real device. The previously verified device milestone was an earlier working build where `opencode2 --version` ran and the interactive TUI started on Android ARM64 Termux. The current v2.4.5 release still needs on-device behavior checks before calling the latest version validated.
 
-This confirms interactive startup on the tested device. It does **not** certify every feature or a reproducible public release.
+Still needing dedicated validation on the current build:
 
-### Still requires dedicated validation
-
+- Installation and upgrade in a clean Termux environment.
+- `opencode2 --version` and interactive TUI startup.
 - Provider authentication and real agent requests.
 - Project file read/write and editing workflows.
 - Recursive filesystem watching.
-- PTY-backed shell/tool execution, resize, and clean process exit.
-- Install, upgrade, and uninstall from a clean Termux environment.
-- Reproducible GitHub Actions build, artifact checksums, and release packaging.
+- PTY-backed shell/tool execution, terminal resize, and clean process exit.
 
-Do not interpret successful TUI startup as proof that these remaining paths have passed.
+Do not interpret successful CI build/release or a prior version's TUI startup as proof that these current-version behaviors have passed.
 
 ## Run in Termux
 
@@ -40,6 +35,12 @@ opencode2
 ```
 
 The `opencode2` command is intentionally separate from `opencode` to avoid overwriting another installation.
+
+## Upstream release sync
+
+The `Sync OpenCode upstream release` workflow checks for new stable releases in [`anomalyco/opencode`](https://github.com/anomalyco/opencode) hourly. It rejects drafts and prereleases, then dispatches the existing Android ARM64 preflight workflow with the exact upstream tag. The preflight is an initial gate, not an automatic update to your device or a guarantee of a successful build/release. Review the run and proceed through the established build/test/release path; the Termux install is not changed automatically.
+
+You can also run the sync workflow manually and optionally provide an exact upstream release tag. Workflow runs are visible in [GitHub Actions](https://github.com/Agus27712/opencode-termux/actions).
 
 ## Project goals
 
@@ -62,12 +63,13 @@ Project notes:
 
 ## Build and CI status
 
-The repository contains GitHub Actions workflows and compatibility probes developed during the port. Earlier preflight and runtime-probe workflows were diagnostic stages; they should not be confused with the successful device-side launch now achieved.
+The repository has GitHub Actions workflows for Android ARM64 preflight/building and diagnostic runtime/compatibility probes. The upstream-release sync workflow selects a stable upstream release and starts preflight; it does not claim that device runtime tests passed.
 
 - [GitHub Actions](https://github.com/Agus27712/opencode-termux/actions)
+- [Android preflight workflow](.github/workflows/android-preflight.yml)
+- [Android source build workflow](.github/workflows/build-opencode2-source.yml)
 - [Android runtime probe workflow](.github/workflows/android-runtime-probe.yml)
-
-The next engineering milestone is to make the working device build reproducible through CI, then complete the remaining feature-level smoke tests listed above.
+- [Upstream release sync workflow](.github/workflows/sync-opencode-release.yml)
 
 ## Target platform
 

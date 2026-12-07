@@ -35,7 +35,7 @@ opencode2
 
 ## Automatic upstream release builds
 
-The [`OpenCode Android ARM64 Bionic build`](.github/workflows/opencode-android-build.yml) workflow polls the stable Releases API for [`anomalyco/opencode`](https://github.com/anomalyco/opencode) hourly. It resolves the exact upstream release tag and commit, rejects draft/prerelease tags, skips versions with an existing Android release, and builds from that exact revision. It can also be run manually for an exact stable tag (or with a blank tag for latest stable).
+The [`OpenCode Android ARM64 Bionic build`](.github/workflows/opencode-android-build.yml) workflow polls the stable Releases API for [`anomalyco/opencode`](https://github.com/anomalyco/opencode) hourly. It resolves the exact upstream release tag and commit, rejects draft/prerelease tags, skips versions with an existing Android release, then builds and publishes from the pinned source revision after configured build and ELF checks pass. It can also be run manually for an exact stable tag (or with a blank tag for latest stable).
 
 ## Project goals
 

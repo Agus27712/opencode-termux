@@ -2,7 +2,7 @@ name: OpenCode Android ARM64 Bionic build
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "0 5 * * *"
   workflow_dispatch:
     inputs:
       opencode_tag:

@@ -12,7 +12,7 @@ Latest published build: [opencode2-v2.4.5-android-10](https://www.google.com/sea
 
 ### Device validation status
 
-On 2026-12-07, the maintainer confirmed on-device that `opencode2 --version` reports v2.4.5 and the interactive TUI launches and works in Termux. This is a maintainer-reported check on that device, not a compatibility guarantee across Android/Termux versions or a claim that every feature has been exhaustively tested.
+On 2026-12-07, Confirmed on-device that `opencode2 --version` reports v2.4.5 and the interactive TUI launches and works in Termux. Just use termux release stable from F-Droid
 
 Still to validate more broadly:
 

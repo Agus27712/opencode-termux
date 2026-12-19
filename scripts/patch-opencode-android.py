@@ -55,6 +55,19 @@ def patch_opencode_source(root: Path) -> None:
     wtext = watcher_ts.read_text(encoding="utf-8")
     if 'backend: "node-recursive"' not in wtext:
         anchors = [
+                        (
+                "        ",
+                "return subscribeDirectory(\n"
+                "          watcher(),\n"
+                "          getBackend(),\n"
+                "          input.target,\n"
+                "          input.ignore,\n"
+                "          input.publish,\n"
+                "          runFork,\n"
+                "          input.onPendingCleanup,\n"
+                "        )",
+                "runFork",
+            ),
             ("        ", "return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish, runFork)", "runFork"),
             ("      ", "return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish)", "Effect.runFork"),
         ]

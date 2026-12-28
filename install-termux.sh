@@ -73,6 +73,10 @@ INSTALLED_BIN="$(command -v opencode2 || true)"
 if [ -z "$INSTALLED_BIN" ] && [ -x "$INSTALL_DIR/opencode2" ]; then
   INSTALLED_BIN="$INSTALL_DIR/opencode2"
 fi
+# Existing manual installs may live outside PATH in ~/.opencode/bin.
+if [ -z "$INSTALLED_BIN" ] && [ -x "$HOME/.opencode/bin/opencode2" ]; then
+  INSTALLED_BIN="$HOME/.opencode/bin/opencode2"
+fi
 
 if [ -n "$INSTALLED_BIN" ] && [[ "$REPO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   INSTALLED_OUTPUT="$("$INSTALLED_BIN" --version 2>/dev/null || true)"

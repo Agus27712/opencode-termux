@@ -67,7 +67,7 @@ else
 fi
 
 # Skip reinstall when the installed opencode2 version already matches this repo release.
-REPO_VERSION="$(printf '%s\\n' "$TAG" | sed -nE 's/^opencode2-([0-9]+\\.[0-9]+\\.[0-9]+).*$/\\1/p')"
+REPO_VERSION="$(printf '%s\\n' "$TAG" | sed -nE 's/^opencode2-v?([0-9]+\\.[0-9]+\\.[0-9]+).*$/\\1/p')"
 INSTALLED_BIN="$(command -v opencode2 || true)"
 if [ -n "$INSTALLED_BIN" ] && [ -n "$REPO_VERSION" ]; then
   INSTALLED_OUTPUT="$("$INSTALLED_BIN" --version 2>/dev/null || true)"

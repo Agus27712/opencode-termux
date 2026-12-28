@@ -66,6 +66,23 @@ else
   SUM_URL="$(printf '%s\n' "$URLS" | sed -n '4p')"
 fi
 
+# Skip reinstall when the installed opencode2 version already matches this repo release.
+REPO_VERSION="$(printf '%s\\n' "$TAG" | sed -nE 's/^opencode2-([0-9]+\\.[0-9]+\\.[0-9]+).*$/\\1/p')"
+INSTALLED_BIN="$(command -v opencode2 || true)"
+if [ -n "$INSTALLED_BIN" ] && [ -n "$REPO_VERSION" ]; then
+  INSTALLED_OUTPUT="$("$INSTALLED_BIN" --version 2>/dev/null || true)"
+  INSTALLED_VERSION="$(printf '%s\\n' "$INSTALLED_OUTPUT" | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n1 || true)"
+  if [ -n "$INSTALLED_VERSION" ] && [ "$INSTALLED_VERSION" = "$REPO_VERSION" ]; then
+    info "opencode2 versi $INSTALLED_VERSION sudah sama dengan rilis repo ($TAG). Skip instalasi."
+    exit 0
+  fi
+  if [ -n "$INSTALLED_VERSION" ]; then
+    info "Versi terpasang: $INSTALLED_VERSION | versi repo: $REPO_VERSION. Melanjutkan update."
+  else
+    info "Tidak bisa membaca versi opencode2 yang terpasang. Melanjutkan instalasi."
+  fi
+fi
+
 info "Mengunduh ${ASSET} (${TAG})..."
 curl -fL --retry 3 "$ZIP_URL" -o "$TMP_DIR/$ASSET"
 curl -fL --retry 3 "$SUM_URL" -o "$TMP_DIR/SHA256SUMS"
